@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Night City Map</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root { --cyan:#00e5ff; --red:#ff1744; --yellow:#ffd400; --bg:#000; }
+  html, body { margin:0; height:100%; background:var(--bg); font-family:"Trebuchet MS", system-ui, sans-serif; }
+  #map { position:absolute; inset:0; }
+  #bar { position:absolute; z-index:5; top:max(10px, env(safe-area-inset-top)); left:10px; right:10px; display:flex; gap:8px; }
+  #q { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(0,0,0,.85);
+       border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(0,229,255,.45); }
+  #q::placeholder { color:rgba(0,229,255,.5); }
+  button.go { padding:0 16px; font-size:16px; color:#000; background:var(--red); border:0; border-radius:2px; box-shadow:0 0 12px rgba(255,23,68,.7); }
+  #tilt { position:absolute; z-index:5; left:10px; bottom:max(28px, env(safe-area-inset-bottom)); padding:10px 14px; font-size:15px;
+          color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  .maplibregl-ctrl-group { background:rgba(0,0,0,.85) !important; border:1px solid var(--cyan); border-radius:2px !important; }
+  .maplibregl-ctrl-group button { filter:invert(1) hue-rotate(150deg); }
+
+  #tilt { bottom:auto; top:calc(max(10px, env(safe-area-inset-top)) + 58px); }
+  #info { position:absolute; z-index:5; left:10px; right:10px; bottom:max(24px, env(safe-area-inset-bottom)); padding:12px;
+          background:rgba(0,0,0,.88); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); color:var(--cyan); }
+  #info[hidden] { display:none; }
+  #label { font-size:15px; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #modes { display:flex; gap:6px; margin-bottom:8px; }
+  #modes button { flex:1; padding:9px 0; font-size:15px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
+  #modes button.on { color:#000; background:var(--cyan); }
+  #row { display:flex; align-items:center; gap:8px; }
+  #stats { flex:1; font-size:16px; color:#ff4fd8; }
+  #row button { padding:10px 14px; font-size:15px; border:0; border-radius:2px; color:#000; background:#ff4fd8; box-shadow:0 0 12px rgba(255,79,216,.7); }
+  #row button.ghost { color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); box-shadow:none; }
+  .pin { width:18px; height:18px; border-radius:50%; background:#ff4fd8; border:2px solid #fff; box-shadow:0 0 16px 4px #ff4fd8; }
+  #bar { z-index:10; }
+  #sugg { position:absolute; z-index:10; left:10px; right:10px; top:calc(max(10px, env(safe-area-inset-top)) + 52px);
+          margin:0; padding:0; list-style:none; max-height:50vh; overflow-y:auto; background:rgba(0,0,0,.96);
+          border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); }
+  #sugg[hidden] { display:none; }
+  #sugg li { padding:12px 14px; color:var(--cyan); font-size:16px; border-bottom:1px solid rgba(0,229,255,.2); }
+  #sugg li small { display:block; margin-top:2px; font-size:13px; color:rgba(0,229,255,.55); }
+  #sugg li:active { background:rgba(255,23,68,.35); }
+  .maplibregl-ctrl-top-right { margin-top:calc(max(10px, env(safe-area-inset-top)) + 56px); }
+  #locate { position:absolute; z-index:5; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 108px); padding:10px 14px; font-size:15px;
+            color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  #locate.on { color:#000; background:var(--cyan); box-shadow:0 0 12px rgba(0,229,255,.7); }
+  #gps { position:absolute; z-index:4; left:10px; right:10px; bottom:max(24px, env(safe-area-inset-bottom)); padding:10px 12px; font-size:14px;
+         color:#ff4fd8; background:rgba(0,0,0,.92); border:1px solid #ff4fd8; border-radius:2px; }
+  #gps[hidden] { display:none; }
+  .me { width:20px; height:20px; border-radius:50%; background:var(--cyan); border:3px solid #fff; box-shadow:0 0 18px 6px rgba(0,229,255,.8); }
+  .me.moving::before { content:""; position:absolute; left:50%; top:-17px; margin-left:-7px; width:0; height:0;
+                       border-left:7px solid transparent; border-right:7px solid transparent; border-bottom:12px solid #fff; }
+  #opt { position:absolute; z-index:5; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 158px); padding:10px 14px; font-size:15px;
+         color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  #opts { position:absolute; z-index:9; left:10px; right:10px; top:calc(max(10px, env(safe-area-inset-top)) + 210px); padding:12px;
+          background:rgba(0,0,0,.95); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); color:var(--cyan); font-size:15px; }
+  #opts[hidden] { display:none; }
+  #opts label { display:flex; align-items:center; gap:10px; padding:7px 0; }
+  #opts select, #opts input[type=text] { flex:1; min-width:0; padding:8px; font-size:15px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
+  #opts input[type=checkbox] { width:20px; height:20px; accent-color:#00e5ff; }
+  #opts small { display:block; margin-top:6px; color:rgba(0,229,255,.55); font-size:12px; }
+  #alts { display:flex; gap:6px; margin-bottom:8px; }
+  #alts button { flex:1; padding:8px 4px; font-size:13px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
+  #alts button.on { color:#000; background:#ff4fd8; border-color:#ff4fd8; }
+  body, .maplibregl-ctrl-top-right, #bar, #tools { transition:opacity .4s; }
+  #bar { flex-direction:column; gap:6px; }
+  .row { display:flex; gap:6px; }
+  .row[hidden] { display:none; }
+  #q0 { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(0,0,0,.85);
+        border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(0,229,255,.45); }
+  .star { width:46px; font-size:22px; color:#ffd400; background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  #tools { position:absolute; z-index:6; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 122px); display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+  #tools button { position:static !important; padding:9px 12px; font-size:14px; color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  #tools button.on { color:#000; background:var(--cyan); }
+  #opts { left:130px; top:calc(max(10px, env(safe-area-inset-top)) + 122px); }
+  .pin.start { background:#00e5ff; box-shadow:0 0 16px 4px #00e5ff; }
+  #sugg li .x { float:right; padding:0 4px; color:#ff4fd8; }
+  /* immersion : tout se cache après quelques secondes */
+  .calm .maplibregl-ctrl-top-right, .calm #bar, .calm #tools { opacity:0; pointer-events:none; }
+  .calm #info { padding:6px 12px; }
+  .calm #info #label, .calm #info #modes, .calm #info #alts, .calm #info #row button { display:none; }
+  .calm #info #stats { font-size:20px; }
+  /* téléphone couché : rendu mini-carte */
+  @media (orientation:landscape) and (max-height:560px) {
+    #bar { right:auto; width:min(44vw, 400px); left:max(10px, env(safe-area-inset-left)); gap:4px; }
+    #q, #q0 { padding:8px 10px; font-size:15px; }
+    .star { width:40px; }
+    #tools { top:auto; bottom:max(10px, env(safe-area-inset-bottom)); left:max(10px, env(safe-area-inset-left)); flex-direction:row; flex-wrap:wrap; }
+    #info { left:auto; right:max(10px, env(safe-area-inset-right)); width:min(42vw, 380px); bottom:max(10px, env(safe-area-inset-bottom)); padding:8px; }
+    #modes, #alts { margin-bottom:6px; }
+    #gps { right:auto; left:max(10px, env(safe-area-inset-left)); width:min(50vw, 480px); bottom:62px; }
+    .maplibregl-ctrl-top-right { margin-top:10px; margin-right:max(0px, env(safe-area-inset-right)); }
+    #opts { left:auto; right:10px; top:10px; width:min(46vw, 380px); max-height:calc(100vh - 20px); overflow:auto; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar">
+  <div class="row" id="r0" hidden>
+    <input id="q0" type="text" value="Ma position" placeholder="Départ" autocomplete="off" enterkeyhint="search">
+    <button class="star" id="s0">☆</button>
+  </div>
+  <div class="row">
+    <input id="q" type="text" placeholder="Où aller ?" autocomplete="off" enterkeyhint="search">
+    <button class="star" id="s1">☆</button>
+  </div>
+</div>
+<ul id="sugg" hidden></ul>
+<div id="tools">
+  <button id="tilt">3D</button>
+  <button id="locate" class="on">Suivi</button>
+  <button id="opt">Options</button>
+  <button id="fs">Plein écran</button>
+</div>
+<div id="opts" hidden>
+  <label>Trajet <select id="o-crit"><option value="fast">Le plus rapide</option><option value="short">Le plus court</option></select></label>
+  <label><input type="checkbox" id="o-toll"> Éviter les péages</label>
+  <label><input type="checkbox" id="o-hw"> Éviter les autoroutes</label>
+  <label><input type="checkbox" id="o-cam" checked> Zones de danger (radars)</label>
+  <label><input type="checkbox" id="o-traf"> Trafic et incidents</label>
+  <label><input type="text" id="o-key" placeholder="Clé API TomTom (gratuite)"></label>
+  <small>Le trafic en direct demande une clé gratuite sur developer.tomtom.com. Les options de trajet s'appliquent en voiture.</small>
+</div>
+<div id="gps" hidden></div>
+<div id="info" hidden>
+  <div id="label"></div>
+  <div id="alts"></div>
+  <div id="modes">
+    <button data-mode="car" class="on">Voiture</button>
+    <button data-mode="bike">Vélo</button>
+    <button data-mode="foot">À pied</button>
+  </div>
+  <div id="row">
+    <div id="stats"></div>
+    <button id="clear" class="ghost">Effacer</button>
+    <button id="route">Tracer</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const CYAN = "#00e5ff", RED = "#ff1744", YEL = "#ffd400", PINK = "#ff4fd8";
+const cls = (list) => ["match", ["get", "class"], list, true, false];
+const w = (a, b, c) => ["interpolate", ["linear"], ["zoom"], 10, a, 14, b, 19, c];
+
+const style = {
+  version: 8,
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
+  layers: [
+    { id: "bg", type: "background", paint: { "background-color": "#000000" } },
+    { id: "water", type: "fill", source: "omt", "source-layer": "water", paint: { "fill-color": "#0a0e5e" } },
+    { id: "park", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-color": "#070b10" } },
+
+    // lueur des routes
+    { id: "glow", type: "line", source: "omt", "source-layer": "transportation", minzoom: 11,
+      filter: cls(["motorway","trunk","primary","secondary","tertiary","minor","service"]),
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": CYAN, "line-opacity": 0.28, "line-blur": 5, "line-width": w(2, 7, 22) } },
+
+    { id: "rail", type: "line", source: "omt", "source-layer": "transportation", filter: cls(["rail"]),
+      paint: { "line-color": "#9c8a4a", "line-width": w(0.8, 1.6, 3) } },
+    { id: "path", type: "line", source: "omt", "source-layer": "transportation", minzoom: 14, filter: cls(["path","pedestrian"]),
+      paint: { "line-color": CYAN, "line-opacity": 0.35, "line-width": 0.7 } },
+    { id: "minor", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12,
+      filter: cls(["minor","service","track"]),
+      layout: { "line-cap": "round" },
+      paint: { "line-color": CYAN, "line-width": w(0.4, 1.4, 5) } },
+    { id: "mid", type: "line", source: "omt", "source-layer": "transportation",
+      filter: cls(["secondary","tertiary"]),
+      layout: { "line-cap": "round" },
+      paint: { "line-color": CYAN, "line-width": w(0.8, 2.6, 10) } },
+    { id: "major", type: "line", source: "omt", "source-layer": "transportation",
+      filter: cls(["motorway","trunk","primary"]),
+      layout: { "line-cap": "round" },
+      paint: { "line-color": CYAN, "line-width": w(1.2, 4, 14) } },
+
+    // bandes jaunes de trafic
+    { id: "traffic", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12,
+      filter: cls(["motorway","trunk","primary","secondary","tertiary"]),
+      paint: { "line-color": YEL, "line-width": w(0.6, 1.6, 4), "line-dasharray": [2, 5], "line-opacity": 0.9 } },
+
+    // bâtiments rouges
+    { id: "buildings", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 13,
+      paint: {
+        "fill-extrusion-color": RED,
+        "fill-extrusion-opacity": 0.92,
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0]
+      } },
+
+    // textes
+    { id: "road-names", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 14,
+      layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11 },
+      paint: { "text-color": CYAN, "text-halo-color": "#000", "text-halo-width": 2 } },
+    { id: "places", type: "symbol", source: "omt", "source-layer": "place", maxzoom: 16,
+      layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 14, 17] },
+      paint: { "text-color": PINK, "text-halo-color": "#000", "text-halo-width": 2 } }
+  ]
+};
+
+const map = new maplibregl.Map({
+  container: "map", style,
+  center: [2.3522, 48.8566], zoom: 14.5, pitch: 55, bearing: -15,
+  attributionControl: { compact: true }
+});
+
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+// suivi GPS en continu
+let lastPos = null, firstFix = true, follow = true, meMarker = null;
+const meEl = document.createElement("div");
+meEl.className = "me";
+const gpsBox = document.getElementById("gps");
+const locateBtn = document.getElementById("locate");
+
+function setFollow(v) {
+  follow = v;
+  locateBtn.classList.toggle("on", v);
+  if (v && lastPos) map.easeTo({ center: lastPos, zoom: Math.max(map.getZoom(), 16), duration: 700 });
+}
+locateBtn.onclick = () => setFollow(true);
+map.on("dragstart", () => setFollow(false));
+
+function onPos(p) {
+  const c = p.coords;
+  lastPos = [c.longitude, c.latitude];
+  if (!meMarker) {
+    meMarker = new maplibregl.Marker({ element: meEl, rotationAlignment: "map", pitchAlignment: "viewport" })
+      .setLngLat(lastPos).addTo(map);
+  } else meMarker.setLngLat(lastPos);
+
+  const moving = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5;
+  meEl.classList.toggle("moving", moving);
+  if (moving) meMarker.setRotation(c.heading);
+
+  const coarse = c.accuracy > 1000;
+  gpsBox.hidden = !coarse;
+  if (coarse) gpsBox.textContent = "Position approximative (environ " + Math.round(c.accuracy / 1000) + " km). Sur téléphone, active le GPS pour une position précise.";
+
+  checkCam(c);
+  if (firstFix) {
+    firstFix = false;
+    map.flyTo({ center: lastPos, zoom: coarse ? 11 : 16.5, pitch: coarse ? 0 : 55, speed: 1.6 });
+  } else if (follow && !coarse) {
+    map.easeTo({ center: lastPos, duration: 900, bearing: moving ? c.heading : map.getBearing(), offset: [0, Math.round(map.getContainer().clientHeight * (innerHeight > innerWidth ? 0.18 : 0.08))] });
+  }
+}
+function onErr(e) {
+  gpsBox.hidden = false;
+  gpsBox.textContent = e.code === 1
+    ? "Localisation refusée. Autorise-la pour ce site (cadenas dans la barre d'adresse), puis recharge la page."
+    : "Position indisponible pour le moment. Vérifie que le GPS est activé.";
+}
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+} else onErr({ code: 0 });
+
+// bascule 2D / 3D
+let is3D = true;
+document.getElementById("tilt").onclick = (e) => {
+  is3D = !is3D;
+  map.easeTo({ pitch: is3D ? 55 : 0, bearing: is3D ? -15 : 0 });
+  e.target.textContent = is3D ? "3D" : "2D";
+};
+
+// tracé de l'itinéraire
+map.on("load", () => {
+  map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const lay = { "line-cap": "round", "line-join": "round" };
+  map.addLayer({ id: "route-glow", type: "line", source: "route", layout: lay,
+    paint: { "line-color": "#ff4fd8", "line-width": 16, "line-blur": 8, "line-opacity": 0.7 } }, "road-names");
+  map.addLayer({ id: "route-line", type: "line", source: "route", layout: lay,
+    paint: { "line-color": "#ff4fd8", "line-width": 5 } }, "road-names");
+  map.addLayer({ id: "route-core", type: "line", source: "route", layout: lay,
+    paint: { "line-color": "#ffffff", "line-width": 1.5 } }, "road-names");
+});
+
+let dest = null, marker = null, mode = "car";
+const info = document.getElementById("info");
+const stats = document.getElementById("stats");
+const profiles = { car: "routed-car", bike: "routed-bike", foot: "routed-foot" };
+
+function setDest(lngLat, label) {
+  dest = lngLat;
+  if (marker) marker.remove();
+  const el = document.createElement("div");
+  el.className = "pin";
+  marker = new maplibregl.Marker({ element: el }).setLngLat(dest).addTo(map);
+  document.getElementById("label").textContent = label;
+  stats.textContent = "";
+  info.hidden = false;
+  clearRoute();
+  byId("q").value = (label || "").split(",")[0];
+  byId("r0").hidden = false;
+  updateStars();
+}
+
+function getStart() {
+  return new Promise((ok, ko) => {
+    if (!navigator.geolocation) return ko();
+    navigator.geolocation.getCurrentPosition(
+      (p) => ok([p.coords.longitude, p.coords.latitude]), ko,
+      { enableHighAccuracy: true, timeout: 10000 });
+  });
+}
+
+const EMPTY = { type: "FeatureCollection", features: [] };
+const altsEl = document.getElementById("alts");
+let routes = [], selIdx = 0;
+const opt = { crit: "fast", noToll: false, noHw: false };
+
+function clearRoute() {
+  routes = []; altsEl.innerHTML = "";
+  ["route", "alts"].forEach((id) => map.getSource(id) && map.getSource(id).setData(EMPTY));
+}
+
+function dec6(str) {
+  let i = 0, lat = 0, lon = 0; const out = [];
+  while (i < str.length) {
+    let b, sh = 0, r = 0;
+    do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+    lat += (r & 1) ? ~(r >> 1) : (r >> 1);
+    sh = 0; r = 0;
+    do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+    lon += (r & 1) ? ~(r >> 1) : (r >> 1);
+    out.push([lon / 1e6, lat / 1e6]);
+  }
+  return out;
+}
+
+// API 1 : Valhalla (options, alternatives)
+async function viaValhalla(a, b) {
+  const costing = { car: "auto", bike: "bicycle", foot: "pedestrian" }[mode];
+  const co = {};
+  if (mode === "car") {
+    co.auto = { shortest: opt.crit === "short" };
+    if (opt.noToll) co.auto.use_tolls = 0;
+    if (opt.noHw) co.auto.use_highways = 0;
+  }
+  const req = { locations: [{ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }], costing,
+    costing_options: co, alternates: 2, directions_type: "none", units: "kilometers" };
+  const j = await (await fetch("https://valhalla1.openstreetmap.de/route?json=" + encodeURIComponent(JSON.stringify(req)))).json();
+  const trips = [j.trip].concat((j.alternates || []).map((x) => x.trip)).filter(Boolean);
+  if (!trips.length) throw new Error("valhalla");
+  return trips.map((t) => ({ coords: dec6(t.legs[0].shape), km: t.summary.length, min: Math.round(t.summary.time / 60) }));
+}
+// API 2 : OSRM (secours)
+async function viaOsrm(a, b) {
+  const url = "https://routing.openstreetmap.de/" + profiles[mode] + "/route/v1/driving/" + a.join(",") + ";" + b.join(",") +
+    "?overview=full&geometries=geojson&alternatives=true";
+  const j = await (await fetch(url)).json();
+  if (!j.routes || !j.routes.length) throw new Error("osrm");
+  return j.routes.map((r) => ({ coords: r.geometry.coordinates, km: r.distance / 1000, min: Math.round(r.duration / 60) }));
+}
+
+function draw(fit) {
+  const sel = routes[selIdx];
+  map.getSource("route").setData({ type: "Feature", geometry: { type: "LineString", coordinates: sel.coords } });
+  map.getSource("alts").setData({ type: "FeatureCollection", features:
+    routes.filter((_, i) => i !== selIdx).map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: r.coords } })) });
+  stats.textContent = sel.km.toFixed(1) + " km, " + sel.min + " min";
+  altsEl.innerHTML = "";
+  routes.forEach((r, i) => {
+    const b = document.createElement("button");
+    b.textContent = (i === 0 ? (opt.crit === "short" && mode === "car" ? "Court" : "Rapide") : "Option " + (i + 1)) + " · " + r.min + " min";
+    if (i === selIdx) b.className = "on";
+    b.onclick = () => { selIdx = i; draw(false); };
+    altsEl.appendChild(b);
+  });
+  if (fit) {
+    const bb = new maplibregl.LngLatBounds();
+    sel.coords.forEach((c) => bb.extend(c));
+    map.fitBounds(bb, { padding: { top: 90, bottom: 230, left: 40, right: 40 }, pitch: is3D ? 45 : 0, bearing: 0 });
+  }
+}
+
+async function route() {
+  if (!dest) return;
+  stats.textContent = "Calcul…";
+  let start;
+  try { start = startPt || lastPos || await getStart(); }
+  catch (e) { stats.textContent = "Active la localisation du navigateur."; return; }
+  let list;
+  try { list = await viaValhalla(start, dest); }
+  catch (e1) {
+    try { list = await viaOsrm(start, dest); }
+    catch (e2) { stats.textContent = "Aucun trajet trouvé, réessaie."; return; }
+  }
+  routes = list; selIdx = 0;
+  draw(true);
+}
+
+document.getElementById("route").onclick = route;
+document.getElementById("clear").onclick = () => {
+  info.hidden = true; dest = null; byId("r0").hidden = true; byId("q").value = ""; useMyPos();
+  if (marker) marker.remove();
+  clearRoute();
+};
+document.querySelectorAll("#modes button").forEach((b) => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll("#modes button").forEach((x) => x.classList.toggle("on", x === b));
+  if (dest && stats.textContent.includes("km")) route();
+});
+
+// appui long sur la carte = choisir la destination
+let pressT = null;
+const cancelPress = () => { clearTimeout(pressT); pressT = null; };
+map.on("touchstart", (e) => {
+  cancelPress();
+  if (e.originalEvent.touches.length > 1) return;
+  pressT = setTimeout(() => {
+    setDest([e.lngLat.lng, e.lngLat.lat], "Point choisi sur la carte");
+    if (navigator.vibrate) navigator.vibrate(30);
+  }, 650);
+});
+["touchmove", "touchend", "touchcancel", "dragstart", "zoomstart"].forEach((t) => map.on(t, cancelPress));
+map.on("contextmenu", (e) => setDest([e.lngLat.lng, e.lngLat.lat], "Point choisi sur la carte"));
+
+// départ, destination et favoris
+const byId = (id) => document.getElementById(id);
+const sugg = byId("sugg");
+let startPt = null, startMarker = null, timer = null, seq = 0;
+
+function favs() { try { return JSON.parse(localStorage.getItem("favs") || "[]"); } catch (e) { return []; } }
+function saveFavs(l) { try { localStorage.setItem("favs", JSON.stringify(l)); } catch (e) {} }
+const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-4 && Math.abs(a[1] - b[1]) < 1e-4;
+const pointOf = (id) => (id === "q0" ? startPt : dest);
+
+function updateStars() {
+  [["q0", "s0"], ["q", "s1"]].forEach(([f, st]) => {
+    const p = pointOf(f);
+    byId(st).textContent = p && favs().some((x) => same(x.c, p)) ? "★" : "☆";
+  });
+}
+function toggleFav(id) {
+  const p = pointOf(id) || (id === "q0" ? lastPos : null);
+  if (!p) return;
+  const l = favs(), k = l.findIndex((x) => same(x.c, p));
+  if (k >= 0) l.splice(k, 1);
+  else {
+    const n = prompt("Nom du favori", byId(id).value.trim() || "Favori");
+    if (!n) return;
+    l.push({ n, c: p });
+  }
+  saveFavs(l); updateStars();
+}
+
+function useMyPos() {
+  startPt = null; byId("q0").value = "Ma position";
+  if (startMarker) { startMarker.remove(); startMarker = null; }
+  updateStars();
+  if (dest) route();
+}
+function choose(id, c, label) {
+  if (id === "q0") {
+    startPt = c; byId("q0").value = label.split(",")[0];
+    if (startMarker) startMarker.remove();
+    const d = document.createElement("div");
+    d.className = "pin start";
+    startMarker = new maplibregl.Marker({ element: d }).setLngLat(c).addTo(map);
+    updateStars();
+    if (dest) route();
+  } else {
+    setDest(c, label);
+    map.flyTo({ center: c, zoom: 16, speed: 1.6 });
+  }
+}
+
+let results = [];
+function render(input, items) {
+  results = items;
+  sugg.innerHTML = "";
+  if (!items.length) { sugg.hidden = true; return; }
+  items.forEach((it) => {
+    const li = document.createElement("li");
+    li.textContent = (it.fav ? "★ " : "") + it.title;
+    if (it.del) {
+      const x = document.createElement("span");
+      x.className = "x"; x.textContent = "✕";
+      x.addEventListener("click", (e) => { e.stopPropagation(); it.del(); showDefaults(input); updateStars(); });
+      li.appendChild(x);
+    }
+    if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; li.appendChild(sm); }
+    li.addEventListener("click", () => { it.pick(); sugg.hidden = true; input.blur(); });
+    sugg.appendChild(li);
+  });
+  const r = input.getBoundingClientRect();
+  sugg.style.top = (r.bottom + 4) + "px";
+  sugg.style.left = r.left + "px";
+  sugg.style.right = "auto";
+  sugg.style.width = Math.max(r.width + 52, 260) + "px";
+  sugg.hidden = false;
+}
+function showDefaults(input) {
+  const items = [];
+  if (input.id === "q0") items.push({ title: "Ma position", pick: useMyPos });
+  favs().forEach((f, k) => items.push({
+    title: f.n, fav: true,
+    pick: () => choose(input.id, f.c, f.n),
+    del: () => { const l = favs(); l.splice(k, 1); saveFavs(l); }
+  }));
+  render(input, items);
+}
+function parts(f) {
+  const p = f.properties;
+  const title = p.name || [p.housenumber, p.street].filter(Boolean).join(" ") || "Lieu";
+  const sub = [p.name ? p.street : null, p.city || p.county, p.country].filter(Boolean).join(", ");
+  return [title, sub];
+}
+async function lookup(input, text) {
+  const my = ++seq;
+  const c = lastPos ? { lng: lastPos[0], lat: lastPos[1] } : map.getCenter();
+  const url = "https://photon.komoot.io/api/?limit=6&lang=fr&lat=" + c.lat + "&lon=" + c.lng + "&q=" + encodeURIComponent(text);
+  try {
+    const j = await (await fetch(url)).json();
+    if (my !== seq) return;
+    render(input, (j.features || []).map((f) => {
+      const [title, sub] = parts(f);
+      return { title, sub, pick: () => choose(input.id, f.geometry.coordinates, sub ? title + ", " + sub : title) };
+    }));
+  } catch (err) { console.error(err); }
+}
+["q0", "q"].forEach((id) => {
+  const input = byId(id);
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const t = input.value.trim();
+    if (t.length < 2) { showDefaults(input); return; }
+    timer = setTimeout(() => lookup(input, t), 220);
+  });
+  input.addEventListener("focus", () => { input.select(); showDefaults(input); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && results[0] && !sugg.hidden) { results[0].pick(); sugg.hidden = true; input.blur(); } });
+});
+byId("s0").onclick = () => toggleFav("q0");
+byId("s1").onclick = () => toggleFav("q");
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#bar, #sugg")) sugg.hidden = true; });
+
+// ---------- couches : alternatives, radars, trafic ----------
+map.on("load", () => {
+  map.addSource("alts", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "alt-line", type: "line", source: "alts", layout: { "line-cap": "round" },
+    paint: { "line-color": "#9fe9ff", "line-width": 4, "line-opacity": 0.55, "line-dasharray": [2, 2] } }, "route-glow");
+
+  map.addSource("cams", { type: "geojson", data: EMPTY });
+  map.addLayer({ id: "cams-glow", type: "circle", source: "cams", paint: { "circle-radius": 14, "circle-color": "#ff9100", "circle-opacity": 0.45, "circle-blur": 0.8 } });
+  map.addLayer({ id: "cams-dot", type: "circle", source: "cams", paint: { "circle-radius": 6, "circle-color": "#ffd400", "circle-stroke-width": 2, "circle-stroke-color": "#000" } });
+  map.addLayer({ id: "cams-label", type: "symbol", source: "cams", minzoom: 14,
+    layout: { "text-field": ["case", ["has", "maxspeed"], ["concat", ["get", "maxspeed"], " km/h"], "Zone de danger"], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-offset": [0, 1.4] },
+    paint: { "text-color": "#ffd400", "text-halo-color": "#000", "text-halo-width": 2 } });
+  loadCams(); applyTraffic();
+});
+
+// radars = zones de danger (OpenStreetMap via Overpass)
+const cams = new Map();
+let camsOn = true, camTimer = null;
+async function loadCams() {
+  if (!camsOn || map.getZoom() < 11) return;
+  const b = map.getBounds();
+  const q = '[out:json][timeout:20];node["highway"="speed_camera"](' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].join(",") + ");out;";
+  try {
+    const j = await (await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(q))).json();
+    j.elements.forEach((n) => {
+      const props = {}; if (n.tags && n.tags.maxspeed) props.maxspeed = n.tags.maxspeed;
+      cams.set(n.id, { type: "Feature", geometry: { type: "Point", coordinates: [n.lon, n.lat] }, properties: props });
+    });
+    map.getSource("cams").setData({ type: "FeatureCollection", features: [...cams.values()] });
+  } catch (e) { console.error(e); }
+}
+map.on("moveend", () => { clearTimeout(camTimer); camTimer = setTimeout(loadCams, 700); });
+
+let camAlert = false;
+function checkCam(c) {
+  if (!camsOn) return;
+  let best = Infinity;
+  const R = 6371000, rad = Math.PI / 180;
+  cams.forEach((f) => {
+    const [lo, la] = f.geometry.coordinates;
+    const dLa = (la - c.latitude) * rad, dLo = (lo - c.longitude) * rad;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(c.latitude * rad) * Math.cos(la * rad) * Math.sin(dLo / 2) ** 2;
+    best = Math.min(best, 2 * R * Math.asin(Math.sqrt(h)));
+  });
+  if (best < 400 && (c.speed || 0) > 3) {
+    gpsBox.hidden = false; camAlert = true;
+    gpsBox.textContent = "Zone de danger à environ " + Math.round(best / 50) * 50 + " m";
+  } else if (camAlert) { camAlert = false; gpsBox.hidden = true; }
+}
+
+// trafic et incidents (TomTom, clé gratuite)
+let trafficOn = false;
+function getKey() { try { return localStorage.getItem("tt-key") || ""; } catch (e) { return ""; } }
+function applyTraffic() {
+  ["tt-flow", "tt-inc"].forEach((id) => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
+  const key = getKey();
+  if (!trafficOn || !key) return;
+  const add = (id, path, before) => {
+    map.addSource(id, { type: "raster", tileSize: 256, maxzoom: 18,
+      tiles: ["https://api.tomtom.com/traffic/map/4/tile/" + path + "/{z}/{x}/{y}.png?key=" + key] });
+    map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": 0.85 } }, before);
+  };
+  add("tt-flow", "flow/relative", "glow");
+  add("tt-inc", "incidents/s3");
+}
+
+// panneau d'options
+const $ = (id) => document.getElementById(id);
+$("opt").onclick = () => { $("opts").hidden = !$("opts").hidden; };
+$("o-key").value = getKey();
+const rerun = () => { if (routes.length) route(); };
+$("o-crit").onchange = (e) => { opt.crit = e.target.value; rerun(); };
+$("o-toll").onchange = (e) => { opt.noToll = e.target.checked; rerun(); };
+$("o-hw").onchange = (e) => { opt.noHw = e.target.checked; rerun(); };
+$("o-cam").onchange = (e) => {
+  camsOn = e.target.checked;
+  ["cams-glow", "cams-dot", "cams-label"].forEach((id) => map.setLayoutProperty(id, "visibility", camsOn ? "visible" : "none"));
+  if (camsOn) loadCams();
+};
+$("o-traf").onchange = (e) => {
+  trafficOn = e.target.checked;
+  if (trafficOn && !getKey()) { gpsBox.hidden = false; gpsBox.textContent = "Colle ta clé TomTom dans Options pour afficher le trafic."; }
+  applyTraffic();
+};
+$("o-key").onchange = (e) => { try { localStorage.setItem("tt-key", e.target.value.trim()); } catch (x) {} applyTraffic(); };
+
+// immersion : l'interface se cache après 5 s sans toucher l'écran
+let calmT = null;
+const busy = () => document.activeElement.tagName === "INPUT" || !byId("opts").hidden || !sugg.hidden;
+function wake() {
+  document.body.classList.remove("calm");
+  clearTimeout(calmT);
+  calmT = setTimeout(() => { if (busy()) wake(); else document.body.classList.add("calm"); }, 5000);
+}
+["pointerdown", "touchstart", "wheel", "keydown"].forEach((t) => document.addEventListener(t, wake, { capture: true, passive: true }));
+wake();
+
+// écran toujours allumé + plein écran
+let lock = null;
+async function keepAwake() { try { if ("wakeLock" in navigator) lock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+document.addEventListener("pointerdown", keepAwake, { once: true });
+keepAwake();
+byId("fs").onclick = async () => {
+  try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) {}
+  keepAwake();
+};
+window.addEventListener("resize", () => map.resize());
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
