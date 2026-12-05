@@ -114,6 +114,13 @@
   [data-theme="zelda"] :is(#info,#opts,#sugg,#q,#q0) { border-width:2px; box-shadow:0 0 0 3px rgba(var(--bg-rgb),.9), 0 0 0 4px rgba(var(--cyan-rgb),.6); }
   [data-theme="pokemon"] :is(#info,#opts,#sugg,#q,#q0) { border-width:3px; box-shadow:0 3px 10px rgba(0,0,0,.25); }
   [data-theme="pokemon"] body { font-weight:700; }
+  [data-fx~="scan"] body::after { content:""; position:fixed; inset:0; z-index:3; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(var(--cyan-rgb),.06) 0 1px, transparent 1px 3px); }
+  [data-fx~="caps"] :is(#tools, #row, #modes, #alts) button:not(.on) { text-transform:uppercase; letter-spacing:.06em; }
+  [data-fx~="glow"] :is(#tools, #row, #modes, #alts) button:not(.on), [data-fx~="glow"] :is(#q, #q0) { text-shadow:0 0 7px rgba(var(--cyan-rgb),.7); }
+  [data-fx~="round"] :is(#q,#q0,.star,#tools button,#info,#opts,#sugg,#alts button,#modes button,#row button,#gps,.maplibregl-ctrl-group) { border-radius:14px !important; }
+  [data-fx~="pixel"] :is(#q,#q0,.star,#tools button,#info,#opts,#sugg,#alts button,#modes button,#row button,#gps,.maplibregl-ctrl-group) { border-radius:0 !important; border-width:3px; }
+  [data-fx~="pixel"] body { font-weight:700; }
 </style>
 </head>
 <body>
@@ -766,6 +773,93 @@ const THEMES = {
            camGlow: "#ffcb05", camDot: "#ee1515", camStroke: "#ffffff", camLbl: "#7a0d0d" }
   }
 };
+
+// ---- thèmes supplémentaires (définis de façon compacte) ----
+const MONO = '"Courier New", Consolas, monospace', SERIF = 'Georgia, "Times New Roman", serif';
+const NARROW = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif', SANS = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+const D = { woodOp: 0.8, grassOp: 0, glowOp: 0.28, pathOp: 0.5, buildOp: 0.92 };
+const heat = (a) => ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 6], ...a];
+function add(id, ui, m, fx) {
+  const [rg, rl, rc] = m.route, [lr, lp, hl] = m.lbl, [cg, cd, cs, cl] = m.cam, rd = m.roads;
+  THEMES[id] = { fx, ui: Object.assign({ ctrl: "invert(1)" }, ui),
+    map: Object.assign({}, D, { bg: m.bg, water: m.water, park: m.park, wood: m.wood, grass: m.grass, glow: m.glow, rail: m.rail,
+      path: rd[0], minor: rd[0], mid: rd[1], major: rd[2], traffic: m.traffic, build: m.build, lblRoad: lr, lblPlace: lp, halo: hl,
+      routeGlow: rg, routeLine: rl, routeCore: rc, alt: m.alt, camGlow: cg, camDot: cd, camStroke: cs, camLbl: cl }, m.ops || {}) };
+}
+add("eva", { cyan: "#a6e22e", pink: "#ff7a00", red: "#ff3d00", yellow: "#ffb000", bg: "#12041f", ink: "#12041f", font: NARROW },
+  { bg: "#12041f", water: "#2a0b4d", park: "#1a0830", wood: "#1f0c3a", grass: "#1a0830", glow: "#a6e22e", rail: "#ff7a00",
+    roads: ["#8bd02a", "#a6e22e", "#c9ff3c"], traffic: "#ff7a00", build: "#ff6a00", lbl: ["#a6e22e", "#ff7a00", "#12041f"],
+    route: ["#ff3d00", "#ff7a00", "#ffffff"], alt: "#c9ff3c", cam: ["#ff3d00", "#ffb000", "#12041f", "#ffb000"], ops: { glowOp: 0.22 } }, "scan caps glow");
+add("ghibli", { cyan: "#3f6b4d", pink: "#e07a5f", red: "#e07a5f", yellow: "#f2b134", bg: "#fbf3df", ink: "#fbf3df", font: SERIF, ctrl: "none" },
+  { bg: "#f3ecd2", water: "#8ec9e0", park: "#b9dc9a", wood: "#8fc47a", grass: "#d3e8a8", glow: "#c9a77a", rail: "#a89a82",
+    roads: ["#fff8e6", "#fff8e6", "#fde3a7"], traffic: "#4a90c2", build: "#cf6a4c", lbl: ["#5b4a3a", "#2f5d3a", "#fbf3df"],
+    route: ["#7fc8e8", "#2f80b5", "#ffffff"], alt: "#2f80b5", cam: ["#f2b134", "#e07a5f", "#ffffff", "#8a4b2d"],
+    ops: { woodOp: 0.9, grassOp: 0.8, glowOp: 0.4, pathOp: 0.8 } }, "round");
+add("deathnote", { cyan: "#f2f2f2", pink: "#e0213a", red: "#e0213a", yellow: "#d9d9d9", bg: "#0b0b0b", ink: "#0b0b0b", font: SERIF },
+  { bg: "#f4f4f4", water: "#cfcfcf", park: "#e6e6e6", wood: "#dcdcdc", grass: "#e6e6e6", glow: "#000000", rail: "#555555",
+    roads: ["#444444", "#222222", "#000000"], traffic: "#c8102e", build: "#3a3a3a", lbl: ["#111111", "#000000", "#f4f4f4"],
+    route: ["#c8102e", "#c8102e", "#ffffff"], alt: "#777777", cam: ["#c8102e", "#c8102e", "#ffffff", "#7a0a1c"], ops: { glowOp: 0.08, buildOp: 0.95 } }, "caps");
+add("namek", { cyan: "#b9fff0", pink: "#ffb347", red: "#ff9a3c", yellow: "#ffe66d", bg: "#0b3a42", ink: "#0b3a42", font: SANS },
+  { bg: "#2fa9b8", water: "#7ddc6a", park: "#238fa6", wood: "#1f7f95", grass: "#3bb8c9", glow: "#7a3f00", rail: "#7a3f00",
+    roads: ["#ff9a3c", "#ffb347", "#ffd34d"], traffic: "#ffffff", build: "#f4f7d9", lbl: ["#073b4c", "#0b5d3b", "#bff7ef"],
+    route: ["#ffffff", "#7b2cbf", "#ffffff"], alt: "#ffffff", cam: ["#ff3d00", "#ff3d00", "#ffffff", "#7a1700"], ops: { woodOp: 0.7, glowOp: 0.25, buildOp: 0.95 } }, "round");
+add("konoha", { cyan: "#ffb454", pink: "#4fc3f7", red: "#ff7a1a", yellow: "#ffd166", bg: "#0a1124", ink: "#0a1124", font: SANS },
+  { bg: "#0a1124", water: "#16305e", park: "#0d1b2e", wood: "#0f2a1c", grass: "#0d1b2e", glow: "#ff9f1c", rail: "#8a6a3a",
+    roads: ["#d9822b", "#ff9f1c", "#ffc857"], traffic: "#4fc3f7", build: "#8b5e3c", lbl: ["#ffd699", "#ff9f1c", "#0a1124"],
+    route: ["#4fc3f7", "#4fc3f7", "#ffffff"], alt: "#9be4ff", cam: ["#ff3d00", "#ffd166", "#0a1124", "#ffd166"], ops: { woodOp: 0.9, glowOp: 0.3, buildOp: 0.95 } }, "round");
+add("minecraft", { cyan: "#ffffff", pink: "#5cdb5c", red: "#ff5555", yellow: "#ffd83d", bg: "#3a3a3a", ink: "#202020", font: MONO },
+  { bg: "#79b93c", water: "#3f76e4", park: "#6aa84f", wood: "#2d6a24", grass: "#8fcf4b", glow: "#000000", rail: "#6b4a2f",
+    roads: ["#9b7653", "#8a8a8a", "#bdbdbd"], traffic: "#ffd83d", build: "#8d8d8d", lbl: ["#ffffff", "#ffffff", "#202020"],
+    route: ["#ffd83d", "#e63946", "#ffffff"], alt: "#ffffff", cam: ["#ff5555", "#ff5555", "#202020", "#ffffff"], ops: { woodOp: 0.9, grassOp: 0.5, glowOp: 0.2, buildOp: 1 } }, "pixel caps");
+add("gameboy", { cyan: "#9bbc0f", pink: "#8bac0f", red: "#8bac0f", yellow: "#9bbc0f", bg: "#0f380f", ink: "#0f380f", font: MONO },
+  { bg: "#9bbc0f", water: "#8bac0f", park: "#9bbc0f", wood: "#8bac0f", grass: "#9bbc0f", glow: "#0f380f", rail: "#306230",
+    roads: ["#306230", "#0f380f", "#0f380f"], traffic: "#9bbc0f", build: "#306230", lbl: ["#0f380f", "#0f380f", "#9bbc0f"],
+    route: ["#0f380f", "#0f380f", "#9bbc0f"], alt: "#306230", cam: ["#0f380f", "#0f380f", "#9bbc0f", "#0f380f"], ops: { woodOp: 0.9, glowOp: 0.12, pathOp: 0.7, buildOp: 1 } }, "pixel caps");
+add("elden", { cyan: "#e8d29a", pink: "#d4aa4a", red: "#d4aa4a", yellow: "#f2cf6b", bg: "#0e0c09", ink: "#0e0c09", font: SERIF },
+  { bg: "#0b0a08", water: "#14171a", park: "#100f0c", wood: "#17150f", grass: "#100f0c", glow: "#f2cf6b", rail: "#6b5a2b",
+    roads: ["#a8863a", "#d4aa4a", "#f2cf6b"], traffic: "#fff2c2", build: "#3a342b", lbl: ["#e8d29a", "#f2cf6b", "#0b0a08"],
+    route: ["#f2cf6b", "#ffe9a8", "#ffffff"], alt: "#a8863a", cam: ["#8a1c1c", "#c0392b", "#0b0a08", "#d98a7a"], ops: { glowOp: 0.3, buildOp: 0.96 } }, "caps");
+add("gta", { cyan: "#dfe7ee", pink: "#ffd400", red: "#ffd400", yellow: "#ffd400", bg: "#1c252e", ink: "#1c252e", font: NARROW },
+  { bg: "#8ea1b2", water: "#5f87a8", park: "#7f9c8a", wood: "#6f8f7c", grass: "#7f9c8a", glow: "#4a5a69", rail: "#566676",
+    roads: ["#a9b5c0", "#c7d0d8", "#e6ebef"], traffic: "#e8b923", build: "#6c7b89", lbl: ["#1f2a35", "#1f2a35", "#c7d0d8"],
+    route: ["#ffd400", "#ffd400", "#ffffff"], alt: "#1f2a35", cam: ["#e63946", "#e63946", "#ffffff", "#8a1c23"], ops: { woodOp: 0.8, glowOp: 0.35, pathOp: 0.6, buildOp: 0.9 } }, "caps");
+add("hollow", { cyan: "#dfe6ff", pink: "#9ad7ff", red: "#9ad7ff", yellow: "#ffffff", bg: "#05060f", ink: "#05060f", font: SERIF },
+  { bg: "#05060f", water: "#0a0d24", park: "#080a18", wood: "#0a0f1f", grass: "#080a18", glow: "#9aa6ff", rail: "#6a74a8",
+    roads: ["#9aa6d4", "#c4cdf0", "#f4f6ff"], traffic: "#ffffff", build: "#e8e6dc", lbl: ["#c8cff0", "#ffffff", "#05060f"],
+    route: ["#9ad7ff", "#ffffff", "#9ad7ff"], alt: "#6a74a8", cam: ["#ff8c42", "#ff8c42", "#05060f", "#ffb27a"], ops: { woodOp: 0.7, glowOp: 0.18, pathOp: 0.3, buildOp: 0.28 } }, "caps");
+add("vapor", { cyan: "#01cdfe", pink: "#ff71ce", red: "#ff71ce", yellow: "#fffb96", bg: "#1a0b3b", ink: "#1a0b3b", font: SANS },
+  { bg: "#2b1055", water: "#0e4a8a", park: "#3a1a78", wood: "#2f1766", grass: "#3a1a78", glow: "#ff71ce", rail: "#b967ff",
+    roads: ["#ff71ce", "#ff71ce", "#01cdfe"], traffic: "#fffb96", build: heat([0, "#ff71ce", 30, "#b967ff", 80, "#01cdfe"]), lbl: ["#05ffa1", "#fffb96", "#2b1055"],
+    route: ["#05ffa1", "#05ffa1", "#ffffff"], alt: "#fffb96", cam: ["#fffb96", "#fffb96", "#2b1055", "#fffb96"], ops: { glowOp: 0.3, pathOp: 0.35, buildOp: 0.88 } }, "round");
+add("sumie", { cyan: "#1a1a18", pink: "#c1272d", red: "#c1272d", yellow: "#b8860b", bg: "#f1ebdd", ink: "#f1ebdd", font: '"Hiragino Mincho ProN", "Yu Mincho", "Times New Roman", serif', ctrl: "none" },
+  { bg: "#f1ebdd", water: "#cfd2d0", park: "#e4dfce", wood: "#d6d4c2", grass: "#e4dfce", glow: "#000000", rail: "#555555",
+    roads: ["#4a4a4a", "#2b2b2b", "#111111"], traffic: "#9b1c1c", build: "#3a3a3a", lbl: ["#111111", "#7a1414", "#f1ebdd"],
+    route: ["#c1272d", "#c1272d", "#f1ebdd"], alt: "#555555", cam: ["#c1272d", "#c1272d", "#f1ebdd", "#7a1414"], ops: { glowOp: 0.06, pathOp: 0.5, buildOp: 0.85 } }, "");
+add("thermal", { cyan: "#ffb347", pink: "#ff4d6d", red: "#ff4d6d", yellow: "#fff176", bg: "#0d0224", ink: "#0d0224", font: MONO },
+  { bg: "#13033b", water: "#0a0230", park: "#1c0a52", wood: "#240a63", grass: "#1c0a52", glow: "#ff3d00", rail: "#4b1d8f",
+    roads: ["#7a1fa2", "#d9345a", "#ff8c1a"], traffic: "#fff48a", build: heat([0, "#b5179e", 20, "#ff3d3d", 50, "#ff9f1c", 100, "#fff176"]), lbl: ["#ffe9a0", "#ffffff", "#13033b"],
+    route: ["#fff48a", "#ffffff", "#ff6a00"], alt: "#ffd27f", cam: ["#ffffff", "#ffffff", "#ff3d00", "#ffffff"], ops: { woodOp: 0.6, glowOp: 0.25, buildOp: 0.92 } }, "scan caps glow");
+add("blueprint", { cyan: "#ffffff", pink: "#ffe66d", red: "#ffe66d", yellow: "#ffe66d", bg: "#0a3363", ink: "#0a3363", font: MONO },
+  { bg: "#0f4c8a", water: "#0b3d75", park: "#124f8f", wood: "#124f8f", grass: "#124f8f", glow: "#ffffff", rail: "#cfe3ff",
+    roads: ["#ffffff", "#ffffff", "#ffffff"], traffic: "#9ad0ff", build: "#ffffff", lbl: ["#ffffff", "#ffffff", "#0f4c8a"],
+    route: ["#ffe66d", "#ffe66d", "#ffffff"], alt: "#cfe3ff", cam: ["#ffe66d", "#ffe66d", "#0f4c8a", "#ffe66d"], ops: { woodOp: 0, glowOp: 0.15, pathOp: 0.5, buildOp: 0.18 } }, "caps");
+add("matrix", { cyan: "#00ff41", pink: "#9dffb0", red: "#ff2a2a", yellow: "#d8ffe0", bg: "#000800", ink: "#000800", font: MONO },
+  { bg: "#000800", water: "#001a00", park: "#000f00", wood: "#001a00", grass: "#000f00", glow: "#00ff41", rail: "#008f11",
+    roads: ["#008f11", "#00c92c", "#00ff41"], traffic: "#c8ffd0", build: "#0a7a1f", lbl: ["#00ff41", "#9dffb0", "#000800"],
+    route: ["#00ff41", "#d8ffe0", "#ffffff"], alt: "#008f11", cam: ["#ff2a2a", "#ff2a2a", "#000800", "#ff6a6a"], ops: { glowOp: 0.3, pathOp: 0.3, buildOp: 0.9 } }, "scan caps glow");
+add("tron", { cyan: "#6ee7ff", pink: "#ff9a1f", red: "#ff9a1f", yellow: "#ffc766", bg: "#00050d", ink: "#00050d", font: NARROW },
+  { bg: "#00050d", water: "#00121f", park: "#00101c", wood: "#00101c", grass: "#00101c", glow: "#6ee7ff", rail: "#ff9a1f",
+    roads: ["#2aa7c9", "#6ee7ff", "#9ff3ff"], traffic: "#ff9a1f", build: "#0d4a66", lbl: ["#6ee7ff", "#ff9a1f", "#00050d"],
+    route: ["#ff9a1f", "#ff9a1f", "#ffffff"], alt: "#6ee7ff", cam: ["#ff9a1f", "#ff9a1f", "#00050d", "#ffb866"], ops: { woodOp: 0.6, glowOp: 0.3, pathOp: 0.4, buildOp: 0.85 } }, "scan caps glow");
+
+const LABELS = { night: "Night City (cyberpunk)", eva: "Neon Genesis", tron: "Tron", matrix: "Matrix", vapor: "Vaporwave", thermal: "Thermique",
+  zelda: "Hyrule (Zelda)", ghibli: "Ghibli", konoha: "Konoha de nuit", namek: "Namek", deathnote: "Death Note", sumie: "Encre japonaise",
+  minecraft: "Minecraft", gameboy: "Game Boy", elden: "Elden Ring", gta: "Los Santos", hollow: "Hollow Knight", blueprint: "Plan d'architecte", pokemon: "Kanto (Pokémon)" };
+{
+  const sel = document.getElementById("o-theme");
+  sel.innerHTML = "";
+  Object.keys(LABELS).forEach((k) => { const o = document.createElement("option"); o.value = k; o.textContent = LABELS[k]; sel.appendChild(o); });
+}
 const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
 let themeId = "night";
 try { themeId = localStorage.getItem("theme") || "night"; } catch (e) {}
@@ -774,6 +868,7 @@ function applyTheme(id) {
   themeId = THEMES[id] ? id : "night";
   const t = THEMES[themeId], u = t.ui, m = t.map, r = document.documentElement;
   r.dataset.theme = themeId;
+  r.dataset.fx = t.fx || "";
   ["cyan", "pink", "red", "yellow", "bg", "ink"].forEach((k) => r.style.setProperty("--" + k, u[k]));
   ["cyan", "pink", "red", "bg"].forEach((k) => r.style.setProperty("--" + k + "-rgb", rgbOf(u[k])));
   r.style.setProperty("--font", u.font);
@@ -790,6 +885,7 @@ function applyTheme(id) {
   sp("minor", "line-color", m.minor); sp("mid", "line-color", m.mid); sp("major", "line-color", m.major);
   sp("traffic", "line-color", m.traffic);
   sp("buildings", "fill-extrusion-color", m.build);
+  sp("buildings", "fill-extrusion-opacity", m.buildOp == null ? 0.92 : m.buildOp);
   sp("road-names", "text-color", m.lblRoad); sp("road-names", "text-halo-color", m.halo);
   sp("places", "text-color", m.lblPlace); sp("places", "text-halo-color", m.halo);
   sp("route-glow", "line-color", m.routeGlow); sp("route-line", "line-color", m.routeLine); sp("route-core", "line-color", m.routeCore);
