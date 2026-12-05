@@ -97,6 +97,9 @@
     .maplibregl-ctrl-top-right { margin-top:10px; margin-right:max(0px, env(safe-area-inset-right)); }
     #opts { left:auto; right:10px; top:10px; width:min(46vw, 380px); max-height:calc(100vh - 20px); overflow:auto; }
   }
+  #row { flex-wrap:wrap; }
+  #stats { flex:1 1 100%; }
+  #row button { flex:1; }
 </style>
 </head>
 <body>
@@ -115,6 +118,7 @@
 <div id="tools">
   <button id="tilt">3D</button>
   <button id="locate" class="on">Suivi</button>
+  <button id="hd" class="on">Cap ↑</button>
   <button id="opt">Options</button>
   <button id="fs">Plein écran</button>
 </div>
@@ -138,6 +142,7 @@
   </div>
   <div id="row">
     <div id="stats"></div>
+    <button id="overview" class="ghost">Aperçu</button>
     <button id="clear" class="ghost">Effacer</button>
     <button id="route">Tracer</button>
   </div>
@@ -213,7 +218,7 @@ const map = new maplibregl.Map({
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 // suivi GPS en continu
-let lastPos = null, firstFix = true, follow = true, meMarker = null;
+let lastPos = null, firstFix = true, follow = true, meMarker = null, prevPos = null, lastHd = null, headingUp = true;
 const meEl = document.createElement("div");
 meEl.className = "me";
 const gpsBox = document.getElementById("gps");
@@ -227,6 +232,26 @@ function setFollow(v) {
 locateBtn.onclick = () => setFollow(true);
 map.on("dragstart", () => setFollow(false));
 
+function distM(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLa = (b[1] - a[1]) * r, dLo = (b[0] - a[0]) * r;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearingOf(a, b) {
+  const r = Math.PI / 180, dLo = (b[0] - a[0]) * r;
+  const y = Math.sin(dLo) * Math.cos(b[1] * r);
+  const x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos(dLo);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const hdBtn = document.getElementById("hd");
+hdBtn.onclick = () => {
+  headingUp = !headingUp;
+  hdBtn.textContent = headingUp ? "Cap ↑" : "Nord ↑";
+  hdBtn.classList.toggle("on", headingUp);
+  map.easeTo({ bearing: headingUp && lastHd != null ? lastHd : 0, duration: 600 });
+};
+
 function onPos(p) {
   const c = p.coords;
   lastPos = [c.longitude, c.latitude];
@@ -235,20 +260,27 @@ function onPos(p) {
       .setLngLat(lastPos).addTo(map);
   } else meMarker.setLngLat(lastPos);
 
-  const moving = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5;
-  meEl.classList.toggle("moving", moving);
-  if (moving) meMarker.setRotation(c.heading);
+  // direction : cap GPS, sinon calculé entre deux positions
+  let hd = (c.heading != null && !isNaN(c.heading)) ? c.heading : null;
+  if (prevPos) {
+    if (distM(prevPos, lastPos) > 6) { if (hd == null) hd = bearingOf(prevPos, lastPos); prevPos = lastPos; }
+  } else prevPos = lastPos;
+  if (hd != null) lastHd = hd;
+  const moving = hd != null && (c.speed == null || c.speed > 1);
+  meEl.classList.toggle("moving", lastHd != null);
+  if (lastHd != null) meMarker.setRotation(lastHd);
 
   const coarse = c.accuracy > 1000;
   gpsBox.hidden = !coarse;
   if (coarse) gpsBox.textContent = "Position approximative (environ " + Math.round(c.accuracy / 1000) + " km). Sur téléphone, active le GPS pour une position précise.";
 
   checkCam(c);
+  checkOffRoute();
   if (firstFix) {
     firstFix = false;
     map.flyTo({ center: lastPos, zoom: coarse ? 11 : 16.5, pitch: coarse ? 0 : 55, speed: 1.6 });
   } else if (follow && !coarse) {
-    map.easeTo({ center: lastPos, duration: 900, bearing: moving ? c.heading : map.getBearing(), offset: [0, Math.round(map.getContainer().clientHeight * (innerHeight > innerWidth ? 0.18 : 0.08))] });
+    map.easeTo({ center: lastPos, duration: 900, bearing: (headingUp && moving) ? lastHd : map.getBearing(), offset: [0, Math.round(map.getContainer().clientHeight * (innerHeight > innerWidth ? 0.18 : 0.08))] });
   }
 }
 function onErr(e) {
@@ -359,28 +391,62 @@ async function viaOsrm(a, b) {
   return j.routes.map((r) => ({ coords: r.geometry.coordinates, km: r.distance / 1000, min: Math.round(r.duration / 60) }));
 }
 
+function fmt(m) {
+  if (m < 60) return m + " min";
+  const h = Math.floor(m / 60), r = m % 60;
+  return h + " h" + (r ? " " + String(r).padStart(2, "0") : "");
+}
+function eta(m) {
+  return new Date(Date.now() + m * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
 function draw(fit) {
   const sel = routes[selIdx];
   map.getSource("route").setData({ type: "Feature", geometry: { type: "LineString", coordinates: sel.coords } });
   map.getSource("alts").setData({ type: "FeatureCollection", features:
     routes.filter((_, i) => i !== selIdx).map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: r.coords } })) });
-  stats.textContent = sel.km.toFixed(1) + " km, " + sel.min + " min";
+  stats.textContent = sel.km.toFixed(1) + " km · " + fmt(sel.min) + " · arrivée " + eta(sel.min);
   altsEl.innerHTML = "";
   routes.forEach((r, i) => {
     const b = document.createElement("button");
-    b.textContent = (i === 0 ? (opt.crit === "short" && mode === "car" ? "Court" : "Rapide") : "Option " + (i + 1)) + " · " + r.min + " min";
+    b.textContent = (i === 0 ? (opt.crit === "short" && mode === "car" ? "Court" : "Rapide") : "Option " + (i + 1)) + " · " + fmt(r.min);
     if (i === selIdx) b.className = "on";
     b.onclick = () => { selIdx = i; draw(false); };
     altsEl.appendChild(b);
   });
-  if (fit) {
-    const bb = new maplibregl.LngLatBounds();
-    sel.coords.forEach((c) => bb.extend(c));
-    map.fitBounds(bb, { padding: { top: 90, bottom: 230, left: 40, right: 40 }, pitch: is3D ? 45 : 0, bearing: 0 });
-  }
+  if (fit) closeView(sel);
 }
 
-async function route() {
+function closeView(sel) {
+  const c0 = sel.coords[0];
+  let ahead = sel.coords[sel.coords.length - 1];
+  for (const c of sel.coords) { if (distM(c0, c) > 120) { ahead = c; break; } }
+  is3D = true; document.getElementById("tilt").textContent = "3D";
+  const mine = !startPt && !!lastPos;
+  follow = mine; locateBtn.classList.toggle("on", mine);
+  map.flyTo({ center: mine ? lastPos : c0, zoom: 17, pitch: 60, bearing: bearingOf(c0, ahead), speed: 1.4,
+    offset: [0, Math.round(map.getContainer().clientHeight * 0.18)] });
+}
+function overview() {
+  if (!routes.length) return;
+  const bb = new maplibregl.LngLatBounds();
+  routes[selIdx].coords.forEach((c) => bb.extend(c));
+  follow = false; locateBtn.classList.remove("on");
+  map.fitBounds(bb, { padding: { top: 90, bottom: 230, left: 40, right: 40 }, pitch: 0, bearing: 0 });
+}
+
+// recalcul automatique si tu quittes le trajet
+let lastReroute = 0;
+function checkOffRoute() {
+  if (!routes.length || startPt || !dest || !lastPos) return;
+  const now = Date.now();
+  if (now - lastReroute < 20000) return;
+  let best = Infinity;
+  for (const c of routes[selIdx].coords) { best = Math.min(best, distM(lastPos, c)); if (best < 60) return; }
+  if (best > 120) { lastReroute = now; route(true); }
+}
+
+async function route(auto = false) {
   if (!dest) return;
   stats.textContent = "Calcul…";
   let start;
@@ -393,10 +459,11 @@ async function route() {
     catch (e2) { stats.textContent = "Aucun trajet trouvé, réessaie."; return; }
   }
   routes = list; selIdx = 0;
-  draw(true);
+  draw(!auto);
 }
 
-document.getElementById("route").onclick = route;
+document.getElementById("route").onclick = () => route();
+document.getElementById("overview").onclick = () => overview();
 document.getElementById("clear").onclick = () => {
   info.hidden = true; dest = null; byId("r0").hidden = true; byId("q").value = ""; useMyPos();
   if (marker) marker.remove();
