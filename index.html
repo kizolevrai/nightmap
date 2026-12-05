@@ -11,75 +11,77 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-  :root { --cyan:#00e5ff; --red:#ff1744; --yellow:#ffd400; --bg:#000; }
-  html, body { margin:0; height:100%; background:var(--bg); font-family:"Trebuchet MS", system-ui, sans-serif; }
+  :root { --cyan:var(--cyan); --pink:var(--pink); --red:#ff1744; --yellow:var(--yellow); --bg:#000000; --ink:#000000;
+          --cyan-rgb:0,229,255; --pink-rgb:255,79,216; --red-rgb:255,23,68; --bg-rgb:0,0,0;
+          --font:"Share Tech Mono", Consolas, "Courier New", monospace; --ctrl:invert(1) hue-rotate(150deg); }
+  html, body { margin:0; height:100%; background:var(--bg); font-family:var(--font); }
   #map { position:absolute; inset:0; }
   #bar { position:absolute; z-index:5; top:max(10px, env(safe-area-inset-top)); left:10px; right:10px; display:flex; gap:8px; }
-  #q { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(0,0,0,.85);
-       border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(0,229,255,.45); }
-  #q::placeholder { color:rgba(0,229,255,.5); }
-  button.go { padding:0 16px; font-size:16px; color:#000; background:var(--red); border:0; border-radius:2px; box-shadow:0 0 12px rgba(255,23,68,.7); }
+  #q { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(var(--bg-rgb),.85);
+       border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(var(--cyan-rgb),.45); }
+  #q::placeholder { color:rgba(var(--cyan-rgb),.5); }
+  button.go { padding:0 16px; font-size:16px; color:var(--ink); background:var(--red); border:0; border-radius:2px; box-shadow:0 0 12px rgba(var(--red-rgb),.7); }
   #tilt { position:absolute; z-index:5; left:10px; bottom:max(28px, env(safe-area-inset-bottom)); padding:10px 14px; font-size:15px;
-          color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
-  .maplibregl-ctrl-group { background:rgba(0,0,0,.85) !important; border:1px solid var(--cyan); border-radius:2px !important; }
-  .maplibregl-ctrl-group button { filter:invert(1) hue-rotate(150deg); }
+          color:var(--cyan); background:rgba(var(--bg-rgb),.85); border:1px solid var(--cyan); border-radius:2px; }
+  .maplibregl-ctrl-group { background:rgba(var(--bg-rgb),.85) !important; border:1px solid var(--cyan); border-radius:2px !important; }
+  .maplibregl-ctrl-group button { filter:var(--ctrl); }
 
   #tilt { bottom:auto; top:calc(max(10px, env(safe-area-inset-top)) + 58px); }
   #info { position:absolute; z-index:5; left:10px; right:10px; bottom:max(24px, env(safe-area-inset-bottom)); padding:12px;
-          background:rgba(0,0,0,.88); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); color:var(--cyan); }
+          background:rgba(var(--bg-rgb),.88); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(var(--cyan-rgb),.4); color:var(--cyan); }
   #info[hidden] { display:none; }
   #label { font-size:15px; margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #modes { display:flex; gap:6px; margin-bottom:8px; }
-  #modes button { flex:1; padding:9px 0; font-size:15px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
-  #modes button.on { color:#000; background:var(--cyan); }
+  #modes button { flex:1; padding:9px 0; font-size:15px; color:var(--cyan); background:var(--bg); border:1px solid rgba(var(--cyan-rgb),.5); border-radius:2px; }
+  #modes button.on { color:var(--ink); background:var(--cyan); }
   #row { display:flex; align-items:center; gap:8px; }
-  #stats { flex:1; font-size:16px; color:#ff4fd8; }
-  #row button { padding:10px 14px; font-size:15px; border:0; border-radius:2px; color:#000; background:#ff4fd8; box-shadow:0 0 12px rgba(255,79,216,.7); }
-  #row button.ghost { color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); box-shadow:none; }
-  .pin { width:18px; height:18px; border-radius:50%; background:#ff4fd8; border:2px solid #fff; box-shadow:0 0 16px 4px #ff4fd8; }
+  #stats { flex:1; font-size:16px; color:var(--pink); }
+  #row button { padding:10px 14px; font-size:15px; border:0; border-radius:2px; color:var(--ink); background:var(--pink); box-shadow:0 0 12px rgba(var(--pink-rgb),.7); }
+  #row button.ghost { color:var(--cyan); background:var(--bg); border:1px solid rgba(var(--cyan-rgb),.5); box-shadow:none; }
+  .pin { width:18px; height:18px; border-radius:50%; background:var(--pink); border:2px solid #fff; box-shadow:0 0 16px 4px var(--pink); }
   #bar { z-index:10; }
   #sugg { position:absolute; z-index:10; left:10px; right:10px; top:calc(max(10px, env(safe-area-inset-top)) + 52px);
-          margin:0; padding:0; list-style:none; max-height:50vh; overflow-y:auto; background:rgba(0,0,0,.96);
-          border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); }
+          margin:0; padding:0; list-style:none; max-height:50vh; overflow-y:auto; background:rgba(var(--bg-rgb),.96);
+          border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(var(--cyan-rgb),.4); }
   #sugg[hidden] { display:none; }
-  #sugg li { padding:12px 14px; color:var(--cyan); font-size:16px; border-bottom:1px solid rgba(0,229,255,.2); }
-  #sugg li small { display:block; margin-top:2px; font-size:13px; color:rgba(0,229,255,.55); }
-  #sugg li:active { background:rgba(255,23,68,.35); }
+  #sugg li { padding:12px 14px; color:var(--cyan); font-size:16px; border-bottom:1px solid rgba(var(--cyan-rgb),.2); }
+  #sugg li small { display:block; margin-top:2px; font-size:13px; color:rgba(var(--cyan-rgb),.55); }
+  #sugg li:active { background:rgba(var(--red-rgb),.35); }
   .maplibregl-ctrl-top-right { margin-top:calc(max(10px, env(safe-area-inset-top)) + 56px); }
   #locate { position:absolute; z-index:5; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 108px); padding:10px 14px; font-size:15px;
-            color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
-  #locate.on { color:#000; background:var(--cyan); box-shadow:0 0 12px rgba(0,229,255,.7); }
+            color:var(--cyan); background:rgba(var(--bg-rgb),.85); border:1px solid var(--cyan); border-radius:2px; }
+  #locate.on { color:var(--ink); background:var(--cyan); box-shadow:0 0 12px rgba(var(--cyan-rgb),.7); }
   #gps { position:absolute; z-index:4; left:10px; right:10px; bottom:max(24px, env(safe-area-inset-bottom)); padding:10px 12px; font-size:14px;
-         color:#ff4fd8; background:rgba(0,0,0,.92); border:1px solid #ff4fd8; border-radius:2px; }
+         color:var(--pink); background:rgba(var(--bg-rgb),.92); border:1px solid var(--pink); border-radius:2px; }
   #gps[hidden] { display:none; }
-  .me { width:20px; height:20px; border-radius:50%; background:var(--cyan); border:3px solid #fff; box-shadow:0 0 18px 6px rgba(0,229,255,.8); }
+  .me { width:20px; height:20px; border-radius:50%; background:var(--cyan); border:3px solid #fff; box-shadow:0 0 18px 6px rgba(var(--cyan-rgb),.8); }
   .me.moving::before { content:""; position:absolute; left:50%; top:-17px; margin-left:-7px; width:0; height:0;
                        border-left:7px solid transparent; border-right:7px solid transparent; border-bottom:12px solid #fff; }
   #opt { position:absolute; z-index:5; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 158px); padding:10px 14px; font-size:15px;
-         color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+         color:var(--cyan); background:rgba(var(--bg-rgb),.85); border:1px solid var(--cyan); border-radius:2px; }
   #opts { position:absolute; z-index:9; left:10px; right:10px; top:calc(max(10px, env(safe-area-inset-top)) + 210px); padding:12px;
-          background:rgba(0,0,0,.95); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(0,229,255,.4); color:var(--cyan); font-size:15px; }
+          background:rgba(var(--bg-rgb),.95); border:1px solid var(--cyan); border-radius:2px; box-shadow:0 0 14px rgba(var(--cyan-rgb),.4); color:var(--cyan); font-size:15px; }
   #opts[hidden] { display:none; }
   #opts label { display:flex; align-items:center; gap:10px; padding:7px 0; }
-  #opts select, #opts input[type=text] { flex:1; min-width:0; padding:8px; font-size:15px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
-  #opts input[type=checkbox] { width:20px; height:20px; accent-color:#00e5ff; }
-  #opts small { display:block; margin-top:6px; color:rgba(0,229,255,.55); font-size:12px; }
+  #opts select, #opts input[type=text] { flex:1; min-width:0; padding:8px; font-size:15px; color:var(--cyan); background:var(--bg); border:1px solid rgba(var(--cyan-rgb),.5); border-radius:2px; }
+  #opts input[type=checkbox] { width:20px; height:20px; accent-color:var(--cyan); }
+  #opts small { display:block; margin-top:6px; color:rgba(var(--cyan-rgb),.55); font-size:12px; }
   #alts { display:flex; gap:6px; margin-bottom:8px; }
-  #alts button { flex:1; padding:8px 4px; font-size:13px; color:var(--cyan); background:#000; border:1px solid rgba(0,229,255,.5); border-radius:2px; }
-  #alts button.on { color:#000; background:#ff4fd8; border-color:#ff4fd8; }
+  #alts button { flex:1; padding:8px 4px; font-size:13px; color:var(--cyan); background:var(--bg); border:1px solid rgba(var(--cyan-rgb),.5); border-radius:2px; }
+  #alts button.on { color:var(--ink); background:var(--pink); border-color:var(--pink); }
   body, .maplibregl-ctrl-top-right, #bar, #tools { transition:opacity .4s; }
   #bar { flex-direction:column; gap:6px; }
   .row { display:flex; gap:6px; }
   .row[hidden] { display:none; }
-  #q0 { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(0,0,0,.85);
-        border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(0,229,255,.45); }
-  .star { width:46px; font-size:22px; color:#ffd400; background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
+  #q0 { flex:1; min-width:0; padding:12px 14px; font-size:16px; color:var(--cyan); background:rgba(var(--bg-rgb),.85);
+        border:1px solid var(--cyan); border-radius:2px; outline:none; box-shadow:0 0 10px rgba(var(--cyan-rgb),.45); }
+  .star { width:46px; font-size:22px; color:var(--yellow); background:rgba(var(--bg-rgb),.85); border:1px solid var(--cyan); border-radius:2px; }
   #tools { position:absolute; z-index:6; left:10px; top:calc(max(10px, env(safe-area-inset-top)) + 122px); display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
-  #tools button { position:static !important; padding:9px 12px; font-size:14px; color:var(--cyan); background:rgba(0,0,0,.85); border:1px solid var(--cyan); border-radius:2px; }
-  #tools button.on { color:#000; background:var(--cyan); }
+  #tools button { position:static !important; padding:9px 12px; font-size:14px; color:var(--cyan); background:rgba(var(--bg-rgb),.85); border:1px solid var(--cyan); border-radius:2px; }
+  #tools button.on { color:var(--ink); background:var(--cyan); }
   #opts { left:130px; top:calc(max(10px, env(safe-area-inset-top)) + 122px); }
-  .pin.start { background:#00e5ff; box-shadow:0 0 16px 4px #00e5ff; }
-  #sugg li .x { float:right; padding:0 4px; color:#ff4fd8; }
+  .pin.start { background:var(--cyan); box-shadow:0 0 16px 4px var(--cyan); }
+  #sugg li .x { float:right; padding:0 4px; color:var(--pink); }
   /* immersion : tout se cache après quelques secondes */
   .calm .maplibregl-ctrl-top-right, .calm #bar, .calm #tools { opacity:0; pointer-events:none; }
   .calm #info { padding:6px 12px; }
@@ -100,6 +102,18 @@
   #row { flex-wrap:wrap; }
   #stats { flex:1 1 100%; }
   #row button { flex:1; }
+  button, input, select { font-family:inherit; }
+  /* Night City : lignes de balayage et néons */
+  [data-theme="night"] body::after { content:""; position:fixed; inset:0; z-index:3; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(0,229,255,.06) 0 1px, transparent 1px 3px); }
+  [data-theme="night"] :is(#tools, #row, #modes, #alts) button:not(.on) { text-transform:uppercase; letter-spacing:.06em; text-shadow:0 0 8px rgba(var(--cyan-rgb),.8); }
+  [data-theme="night"] :is(#q, #q0) { text-shadow:0 0 6px rgba(var(--cyan-rgb),.7); }
+  /* Zelda et Pokémon : coins arrondis */
+  [data-theme="zelda"] :is(#q,#q0,.star,#tools button,#info,#opts,#sugg,#alts button,#modes button,#row button,#gps,.maplibregl-ctrl-group),
+  [data-theme="pokemon"] :is(#q,#q0,.star,#tools button,#info,#opts,#sugg,#alts button,#modes button,#row button,#gps,.maplibregl-ctrl-group) { border-radius:14px !important; }
+  [data-theme="zelda"] :is(#info,#opts,#sugg,#q,#q0) { border-width:2px; box-shadow:0 0 0 3px rgba(var(--bg-rgb),.9), 0 0 0 4px rgba(var(--cyan-rgb),.6); }
+  [data-theme="pokemon"] :is(#info,#opts,#sugg,#q,#q0) { border-width:3px; box-shadow:0 3px 10px rgba(0,0,0,.25); }
+  [data-theme="pokemon"] body { font-weight:700; }
 </style>
 </head>
 <body>
@@ -123,6 +137,7 @@
   <button id="fs">Plein écran</button>
 </div>
 <div id="opts" hidden>
+  <label>Thème <select id="o-theme"><option value="night">Night City (cyberpunk)</option><option value="zelda">Hyrule (Zelda)</option><option value="pokemon">Kanto (Pokémon)</option></select></label>
   <label>Trajet <select id="o-crit"><option value="fast">Le plus rapide</option><option value="short">Le plus court</option></select></label>
   <label><input type="checkbox" id="o-toll"> Éviter les péages</label>
   <label><input type="checkbox" id="o-hw"> Éviter les autoroutes</label>
@@ -717,6 +732,81 @@ byId("fs").onclick = async () => {
 };
 window.addEventListener("resize", () => map.resize());
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- thèmes ----------
+const THEMES = {
+  night: {
+    ui: { cyan: "#00e5ff", pink: "#ff4fd8", red: "#ff1744", yellow: "#ffd400", bg: "#000000", ink: "#000000",
+          font: '"Share Tech Mono", Consolas, "Courier New", monospace', ctrl: "invert(1) hue-rotate(150deg)" },
+    map: { bg: "#000000", water: "#0a0e5e", park: "#070b10", wood: "#07140d", woodOp: 0.8, grass: "#070b10", grassOp: 0,
+           glow: "#00e5ff", glowOp: 0.28, rail: "#9c8a4a", path: "#00e5ff", pathOp: 0.35,
+           minor: "#00e5ff", mid: "#00e5ff", major: "#00e5ff", traffic: "#ffd400", build: "#ff1744",
+           lblRoad: "#00e5ff", lblPlace: "#ff4fd8", halo: "#000000",
+           routeGlow: "#ff4fd8", routeLine: "#ff4fd8", routeCore: "#ffffff", alt: "#9fe9ff",
+           camGlow: "#ff9100", camDot: "#ffd400", camStroke: "#000000", camLbl: "#ffd400" }
+  },
+  zelda: {
+    ui: { cyan: "#f0d58a", pink: "#7fd0ff", red: "#3f9b4f", yellow: "#ffe27a", bg: "#2a2012", ink: "#2a2012",
+          font: '"Palatino Linotype", Palatino, Georgia, serif', ctrl: "invert(1) sepia(.7)" },
+    map: { bg: "#e9dfb8", water: "#63aebd", park: "#a9cb85", wood: "#6f9f58", woodOp: 0.9, grass: "#c5d99a", grassOp: 0.8,
+           glow: "#5a3f17", glowOp: 0.25, rail: "#6b4f2a", path: "#b08a4a", pathOp: 0.7,
+           minor: "#b08a4a", mid: "#8d6a2d", major: "#9a6b1f", traffic: "#2f6fd0", build: "#7a5230",
+           lblRoad: "#4a3414", lblPlace: "#2b5d34", halo: "#efe6c3",
+           routeGlow: "#ffd34d", routeLine: "#2f6fd0", routeCore: "#ffffff", alt: "#2f6fd0",
+           camGlow: "#d94a3a", camDot: "#e6402f", camStroke: "#ffffff", camLbl: "#7a1f14" }
+  },
+  pokemon: {
+    ui: { cyan: "#3b4cca", pink: "#ee1515", red: "#ee1515", yellow: "#f5b800", bg: "#ffffff", ink: "#ffffff",
+          font: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif', ctrl: "none" },
+    map: { bg: "#c9ecd3", water: "#69b7f0", park: "#9ddb9b", wood: "#7cc47f", woodOp: 0.9, grass: "#b4e3b0", grassOp: 0.7,
+           glow: "#6f8fb3", glowOp: 0.45, rail: "#9aa4b5", path: "#ffffff", pathOp: 0.8,
+           minor: "#ffffff", mid: "#ffffff", major: "#ffe066", traffic: "#ee1515", build: "#ef5350",
+           lblRoad: "#2b3a67", lblPlace: "#1d2b5a", halo: "#ffffff",
+           routeGlow: "#3b4cca", routeLine: "#3b4cca", routeCore: "#ffcb05", alt: "#3b4cca",
+           camGlow: "#ffcb05", camDot: "#ee1515", camStroke: "#ffffff", camLbl: "#7a0d0d" }
+  }
+};
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
+let themeId = "night";
+try { themeId = localStorage.getItem("theme") || "night"; } catch (e) {}
+
+function applyTheme(id) {
+  themeId = THEMES[id] ? id : "night";
+  const t = THEMES[themeId], u = t.ui, m = t.map, r = document.documentElement;
+  r.dataset.theme = themeId;
+  ["cyan", "pink", "red", "yellow", "bg", "ink"].forEach((k) => r.style.setProperty("--" + k, u[k]));
+  ["cyan", "pink", "red", "bg"].forEach((k) => r.style.setProperty("--" + k + "-rgb", rgbOf(u[k])));
+  r.style.setProperty("--font", u.font);
+  r.style.setProperty("--ctrl", u.ctrl);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = u.bg;
+  try { localStorage.setItem("theme", themeId); } catch (e) {}
+  const sp = (l, p, v) => { try { if (map.getLayer(l)) map.setPaintProperty(l, p, v); } catch (e) {} };
+  sp("bg", "background-color", m.bg); sp("water", "fill-color", m.water); sp("park", "fill-color", m.park);
+  sp("lc-wood", "fill-color", m.wood); sp("lc-wood", "fill-opacity", m.woodOp);
+  sp("lc-grass", "fill-color", m.grass); sp("lc-grass", "fill-opacity", m.grassOp);
+  sp("glow", "line-color", m.glow); sp("glow", "line-opacity", m.glowOp);
+  sp("rail", "line-color", m.rail); sp("path", "line-color", m.path); sp("path", "line-opacity", m.pathOp);
+  sp("minor", "line-color", m.minor); sp("mid", "line-color", m.mid); sp("major", "line-color", m.major);
+  sp("traffic", "line-color", m.traffic);
+  sp("buildings", "fill-extrusion-color", m.build);
+  sp("road-names", "text-color", m.lblRoad); sp("road-names", "text-halo-color", m.halo);
+  sp("places", "text-color", m.lblPlace); sp("places", "text-halo-color", m.halo);
+  sp("route-glow", "line-color", m.routeGlow); sp("route-line", "line-color", m.routeLine); sp("route-core", "line-color", m.routeCore);
+  sp("alt-line", "line-color", m.alt);
+  sp("cams-glow", "circle-color", m.camGlow); sp("cams-dot", "circle-color", m.camDot); sp("cams-dot", "circle-stroke-color", m.camStroke);
+  sp("cams-label", "text-color", m.camLbl); sp("cams-label", "text-halo-color", m.halo);
+  const sel = document.getElementById("o-theme");
+  if (sel) sel.value = themeId;
+}
+applyTheme(themeId);
+map.on("load", () => {
+  const lc = (id, cls) => map.addLayer({ id, type: "fill", source: "omt", "source-layer": "landcover",
+    filter: ["==", ["get", "class"], cls], paint: { "fill-color": "#000000", "fill-opacity": 0 } }, "glow");
+  lc("lc-grass", "grass"); lc("lc-wood", "wood");
+  applyTheme(themeId);
+});
+document.getElementById("o-theme").onchange = (e) => applyTheme(e.target.value);
 </script>
 </body>
 </html>
