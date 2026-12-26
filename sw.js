@@ -1,4 +1,4 @@
-const C = "night-city-v2";
+const C = "night-city-v3";
 const SHELL = ["./", "./index.html", "./icon-192.png", "./manifest.webmanifest", "./ux.css", "./themes.css", "./poi.css", "./poi.js"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(C).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

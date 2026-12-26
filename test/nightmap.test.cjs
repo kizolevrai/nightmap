@@ -97,3 +97,23 @@ test('without GPS a manual origin can still calculate the trip',async()=>{
   assert.equal(x.run('routes.length'),0); x.run('choose("q0",[2.35,48.85],"Start")');await tick();await tick();
   assert.equal(x.run('routes.length'),2);x.ids.route.onclick();assert.equal(x.run('navigation'),true);assert.equal(x.run('follow'),false);
 });
+test('original building palettes and saturated opacity remain in all 17 themes',()=>{
+  const x=setup();
+  const originalColors={night:'#ff1744',eva:'#ff6a00',matrix:'#0a7a1f',zelda:'#7a5230',namek:'#f4f7d9',sumie:'#3a3a3a',minecraft:'#8d8d8d',gameboy:'#306230',gta5:'#3a3b3c',gta6:'#bfcfdc',hollow:'#e8e6dc',blueprint:'#ffffff'};
+  for(const name of x.run('Object.keys(THEMES)')) {
+    x.run('applyTheme('+JSON.stringify(name)+')');
+    const extruded=x.instance.getLayer('buildings'), flat=x.instance.getLayer('building-flat');
+    assert.equal(extruded.paint['fill-extrusion-opacity'],1);
+    assert.equal(flat.paint['fill-opacity'],.96);
+    assert.equal(extruded.layout.visibility,'visible',name);
+    assert.equal(flat.layout.visibility,'none',name);
+    if(originalColors[name]) assert.equal(extruded.paint['fill-extrusion-color'],originalColors[name],name);
+  }
+  for(const name of ['vapor','thermal']) assert.equal(x.run('THEMES.'+name+'.map.build[0]'),'interpolate');
+  x.run('applyTheme("oled")');
+  x.ids.tilt.onclick({target:x.ids.tilt});
+  assert.equal(x.instance.getLayer('buildings').layout.visibility,'none');
+  assert.equal(x.instance.getLayer('building-flat').layout.visibility,'visible');
+  x.ids.tilt.onclick({target:x.ids.tilt});
+  assert.equal(x.instance.getLayer('buildings').layout.visibility,'visible');
+});

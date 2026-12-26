@@ -188,6 +188,7 @@ const w = (a, b, c) => ["interpolate", ["linear"], ["zoom"], 10, a, 14, b, 19, c
 
 const style = {
   version: 8,
+  light: { anchor: "viewport", color: "#ffffff", position: [1.15, 210, 30], intensity: 0.65 },
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
   layers: [
@@ -223,14 +224,14 @@ const style = {
       filter: cls(["motorway","trunk","primary","secondary","tertiary"]),
       paint: { "line-color": YEL, "line-width": w(0.6, 1.6, 4), "line-dasharray": [2, 5], "line-opacity": 0.9 } },
 
-    // Empreintes en 2D pour les thèmes légers et le mode piéton.
+    // Empreintes en 2D seulement si ce mode a été choisi.
     { id: "building-flat", type: "fill", source: "omt", "source-layer": "building", minzoom: 13,
       layout: { visibility: "none" }, paint: { "fill-color": "#405260", "fill-opacity": .7 } },
     // bâtiments en volume
     { id: "buildings", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 13,
       paint: {
         "fill-extrusion-color": RED,
-        "fill-extrusion-opacity": 0.92,
+        "fill-extrusion-opacity": 1,
         "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0]
       } },
@@ -992,37 +993,37 @@ add("gta6", { cyan: "#2f5671", pink: "#ff2d87", red: "#ff2d87", yellow: "#f0b429
 // Trois styles sobres, pensés pour la lisibilité et les petits écrans.
 add("basic", { cyan: "#24425c", pink: "#145cc2", red: "#1958a8", yellow: "#956100", bg: "#ffffff", ink: "#ffffff", font: SANS, ctrl: "none" },
   { bg: "#f0efea", water: "#a9d8ec", park: "#cde5c0", wood: "#bbd7b4", grass: "#dce9cf", glow: "#bbc0c4", rail: "#939aa2",
-    roads: ["#ffffff", "#ffffff", "#f7e6ac"], traffic: "#b7a56a", build: "#bfc5cb", lbl: ["#4c565f", "#263b4b", "#f0efea"],
+    roads: ["#ffffff", "#ffffff", "#f7e6ac"], traffic: "#b7a56a", build: "#a6b1bd", lbl: ["#4c565f", "#263b4b", "#f0efea"],
     route: ["#174c9a", "#2878df", "#e7f2ff"], alt: "#60788f", cam: ["#bd580d", "#b94c0d", "#ffffff", "#843706"],
     ops: { glowOp: .16, woodOp: 1, grassOp: .6, pathOp: .8, buildOp: .56 } }, "round light economy");
 add("oled", { cyan: "#d4e4ee", pink: "#68e5ce", red: "#ff8992", yellow: "#fac975", bg: "#090e13", ink: "#091318", font: SANS },
   { bg: "#05070a", water: "#0e2230", park: "#122117", wood: "#14291f", grass: "#182219", glow: "#283544", rail: "#54606c",
-    roads: ["#353f4d", "#566477", "#8596a7"], traffic: "#e5aa54", build: "#26313c", lbl: ["#b8c5d2", "#e7f0f7", "#05070a"],
+    roads: ["#353f4d", "#566477", "#8596a7"], traffic: "#e5aa54", build: "#435d73", lbl: ["#b8c5d2", "#e7f0f7", "#05070a"],
     route: ["#071b21", "#54dcc5", "#c5fff3"], alt: "#a1afc5", cam: ["#f5ae5d", "#f5ae5d", "#0a1018", "#ffdca7"],
     ops: { glowOp: 0, woodOp: .7, grassOp: .3, pathOp: .75, buildOp: .7 } }, "round economy");
 add("rally", { cyan: "#e6eef7", pink: "#ffc64c", red: "#ffc64c", yellow: "#ffc64c", bg: "#121820", ink: "#121820", font: NARROW },
   { bg: "#1a2028", water: "#19354b", park: "#293d32", wood: "#2b4237", grass: "#303e32", glow: "#131922", rail: "#79828b",
-    roads: ["#555e68", "#8d9ba4", "#d0d5da"], traffic: "#eaa82c", build: "#373e47", lbl: ["#d0d7e0", "#f3f5f8", "#1a2028"],
+    roads: ["#555e68", "#8d9ba4", "#d0d5da"], traffic: "#eaa82c", build: "#626e7c", lbl: ["#d0d7e0", "#f3f5f8", "#1a2028"],
     route: ["#523500", "#ffc64c", "#fff4d2"], alt: "#8cc1e7", cam: ["#f87575", "#ff8b89", "#121820", "#ffc4bc"],
     ops: { glowOp: 0, woodOp: 1, grassOp: .45, pathOp: .7, buildOp: .68 } }, "economy");
 
 // Hiérarchie cartographique propre à chaque univers, pas simplement un filtre coloré.
-// Les routes de fond et les bâtiments passent derrière la navigation.
+// On conserve les palettes de bâtiments originales, les routes de fond restent discrètes.
 const THEME_TUNING = {
-  night:     { minor:"#215761", mid:"#16a7b9", major:"#7be9f4", water:"#111b40", park:"#10191c", wood:"#102129", grassOp:.24, build:heat([0,"#39131d",18,"#802134",55,"#a82747",105,"#ff426a"]), buildOp:.78, glowOp:.13, glowBlur:3, pathOp:.55, lblRoad:"#88d8e2", routeGlow:"#2e0834", routeLine:"#ff4fd8", routeCore:"#ffd9f5", alt:"#7dd5eb" },
-  eva:       { minor:"#42683a", mid:"#7da94a", major:"#c9ef81", build:heat([0,"#43304e",30,"#733c52",85,"#b35b40"]), buildOp:.78, glowOp:.10, glowBlur:2, routeGlow:"#492527", routeLine:"#ff8c35", routeCore:"#fff1cb", alt:"#c6e4a0" },
-  matrix:    { minor:"#21532f", mid:"#31894a", major:"#70df93", build:"#153e2a", buildOp:.75, glowOp:.12, glowBlur:2, routeGlow:"#113b22", routeLine:"#cbffe1", routeCore:"#f3fff5", alt:"#7dbe94" },
-  vapor:     { minor:"#8b588a", mid:"#bd78bd", major:"#78d0e9", build:heat([0,"#54326f",30,"#795093",80,"#558aa3"]), buildOp:.74, glowOp:.10, glowBlur:2, routeGlow:"#075647", routeLine:"#44f0be", routeCore:"#d6fff1", alt:"#e6c6ff" },
-  thermal:   { minor:"#784f9a", mid:"#b06681", major:"#eeab6d", build:heat([0,"#44276d",20,"#7e397d",50,"#ae5369",100,"#e98c53"]), buildOp:.74, glowOp:.12, glowBlur:2, routeGlow:"#8b3c18", routeLine:"#fff4a8", routeCore:"#ffffff", alt:"#dfb4d7" },
-  zelda:     { bg:"#eee3c5", minor:"#bc9b61", mid:"#9e7940", major:"#785725", rail:"#8c8063", build:"#a78963", buildOp:.68, glowOp:.08, glowBlur:1, routeGlow:"#173c77", routeLine:"#316bd0", routeCore:"#e5f1ff", alt:"#807548", grassOp:.65 },
-  namek:     { bg:"#267f8f", water:"#81c56e", park:"#246f7d", wood:"#1c676d", minor:"#c78e5b", mid:"#e4a46d", major:"#ffce77", build:"#accab7", buildOp:.67, glowOp:.06, glowBlur:1, routeGlow:"#422061", routeLine:"#bd85ff", routeCore:"#f8edff", alt:"#f5e1bc" },
-  sumie:     { minor:"#8d8a82", mid:"#53534e", major:"#272725", build:"#81817a", buildOp:.65, glowOp:0, routeGlow:"#f1ebdd", routeLine:"#b92834", routeCore:"#ffbbc0", alt:"#656c74" },
-  minecraft: { minor:"#a3825e", mid:"#7b7f7d", major:"#d5d4cb", build:"#747d77", buildOp:.78, glowOp:0, routeGlow:"#592b23", routeLine:"#f47a50", routeCore:"#fff1c8", alt:"#e2e8e2" },
-  gameboy:   { minor:"#6f8b28", mid:"#456624", major:"#1b4323", build:"#58752a", buildOp:.66, glowOp:0, routeGlow:"#e6ef94", routeLine:"#163a20", routeCore:"#c7dd56", alt:"#456624" },
-  gta5:      { bg:"#45494b", minor:"#818789", mid:"#a9adae", major:"#d2d6d5", build:"#36393d", buildOp:.72, glowOp:.08, glowBlur:1, routeGlow:"#38255e", routeLine:"#bd8cff", routeCore:"#f1dcff", alt:"#b9dbe5" },
-  gta6:      { minor:"#fafbfd", mid:"#ffffff", major:"#fae3a8", build:"#a6bfca", buildOp:.6, glowOp:.17, glowBlur:1.75, routeGlow:"#873157", routeLine:"#e3357f", routeCore:"#ffe9f2", alt:"#597e9e" },
-  hollow:    { minor:"#3f5069", mid:"#7e8ba6", major:"#bac5dc", build:"#65758d", buildOp:.40, glowOp:.10, glowBlur:2, routeGlow:"#22547a", routeLine:"#aee9ff", routeCore:"#f4fcff", alt:"#92a5c9" },
-  blueprint: { minor:"#6393bf", mid:"#9dd2f1", major:"#e4f2fd", build:"#acd0e6", buildOp:.24, glowOp:.04, glowBlur:1, routeGlow:"#664c09", routeLine:"#ffdd64", routeCore:"#ffffe2", alt:"#c4dfee" },
+  night:     { minor:"#215761", mid:"#16a7b9", major:"#7be9f4", water:"#111b40", park:"#10191c", wood:"#102129", grassOp:.24, glowOp:.13, glowBlur:3, pathOp:.55, lblRoad:"#88d8e2", routeGlow:"#2e0834", routeLine:"#ff4fd8", routeCore:"#ffd9f5", alt:"#7dd5eb" },
+  eva:       { minor:"#42683a", mid:"#7da94a", major:"#c9ef81", glowOp:.10, glowBlur:2, routeGlow:"#492527", routeLine:"#ff8c35", routeCore:"#fff1cb", alt:"#c6e4a0" },
+  matrix:    { minor:"#21532f", mid:"#31894a", major:"#70df93", glowOp:.12, glowBlur:2, routeGlow:"#113b22", routeLine:"#cbffe1", routeCore:"#f3fff5", alt:"#7dbe94" },
+  vapor:     { minor:"#8b588a", mid:"#bd78bd", major:"#78d0e9", glowOp:.10, glowBlur:2, routeGlow:"#075647", routeLine:"#44f0be", routeCore:"#d6fff1", alt:"#e6c6ff" },
+  thermal:   { minor:"#784f9a", mid:"#b06681", major:"#eeab6d", glowOp:.12, glowBlur:2, routeGlow:"#8b3c18", routeLine:"#fff4a8", routeCore:"#ffffff", alt:"#dfb4d7" },
+  zelda:     { bg:"#eee3c5", minor:"#bc9b61", mid:"#9e7940", major:"#785725", rail:"#8c8063", glowOp:.08, glowBlur:1, routeGlow:"#173c77", routeLine:"#316bd0", routeCore:"#e5f1ff", alt:"#807548", grassOp:.65 },
+  namek:     { bg:"#267f8f", water:"#81c56e", park:"#246f7d", wood:"#1c676d", minor:"#c78e5b", mid:"#e4a46d", major:"#ffce77", glowOp:.06, glowBlur:1, routeGlow:"#422061", routeLine:"#bd85ff", routeCore:"#f8edff", alt:"#f5e1bc" },
+  sumie:     { minor:"#8d8a82", mid:"#53534e", major:"#272725", glowOp:0, routeGlow:"#f1ebdd", routeLine:"#b92834", routeCore:"#ffbbc0", alt:"#656c74" },
+  minecraft: { minor:"#a3825e", mid:"#7b7f7d", major:"#d5d4cb", glowOp:0, routeGlow:"#592b23", routeLine:"#f47a50", routeCore:"#fff1c8", alt:"#e2e8e2" },
+  gameboy:   { minor:"#6f8b28", mid:"#456624", major:"#1b4323", glowOp:0, routeGlow:"#e6ef94", routeLine:"#163a20", routeCore:"#c7dd56", alt:"#456624" },
+  gta5:      { bg:"#45494b", minor:"#818789", mid:"#a9adae", major:"#d2d6d5", glowOp:.08, glowBlur:1, routeGlow:"#38255e", routeLine:"#bd8cff", routeCore:"#f1dcff", alt:"#b9dbe5" },
+  gta6:      { minor:"#fafbfd", mid:"#ffffff", major:"#fae3a8", glowOp:.17, glowBlur:1.75, routeGlow:"#873157", routeLine:"#e3357f", routeCore:"#ffe9f2", alt:"#597e9e" },
+  hollow:    { minor:"#3f5069", mid:"#7e8ba6", major:"#bac5dc", glowOp:.10, glowBlur:2, routeGlow:"#22547a", routeLine:"#aee9ff", routeCore:"#f4fcff", alt:"#92a5c9" },
+  blueprint: { minor:"#6393bf", mid:"#9dd2f1", major:"#e4f2fd", glowOp:.04, glowBlur:1, routeGlow:"#664c09", routeLine:"#ffdd64", routeCore:"#ffffe2", alt:"#c4dfee" },
   basic:     { glowBlur:1.5 },
   oled:      { glowOp:0 },
   rally:     { glowOp:0 }
@@ -1048,8 +1049,7 @@ let themeId = "night";
 try { themeId = localStorage.getItem("theme") || "night"; } catch (e) {}
 
 function updateBuildings() {
-  const economical = (THEMES[themeId]?.fx || "").includes("economy");
-  const flat = !is3D || economical;
+  const flat = !is3D;
   if (map.getLayer("building-flat")) map.setLayoutProperty("building-flat", "visibility", flat ? "visible" : "none");
   if (map.getLayer("buildings")) map.setLayoutProperty("buildings", "visibility", flat ? "none" : "visible");
 }
@@ -1075,9 +1075,9 @@ function applyTheme(id) {
   sp("traffic", "line-color", m.traffic);
   sp("buildings", "fill-extrusion-color", m.build);
   sp("building-flat", "fill-color", m.build);
-  sp("building-flat", "fill-opacity", m.buildOp ?? .7);
+  sp("building-flat", "fill-opacity", 0.96);
   updateBuildings();
-  sp("buildings", "fill-extrusion-opacity", m.buildOp == null ? 0.92 : m.buildOp);
+  sp("buildings", "fill-extrusion-opacity", 1);
   sp("road-names", "text-color", m.lblRoad); sp("road-names", "text-halo-color", m.halo);
   sp("places", "text-color", m.lblPlace); sp("places", "text-halo-color", m.halo);
   // A casing is more readable and cheaper than a large full-route blur.
