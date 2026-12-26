@@ -170,11 +170,24 @@
       clearResults();
       status.textContent = 'Recherche autour de ' + origin.label + '…';
       run('search', async signal => {
-        const elements = await request(type, origin.coords, radius, cuisine, signal);
+        let effectiveRadius = radius;
+        let elements = await request(type, origin.coords, effectiveRadius, cuisine, signal);
         if (signal.aborted) return;
-        const items = collect(elements, origin.coords, type).slice(0, count);
+        let items = collect(elements, origin.coords, type).slice(0, count);
+        if (items.length < count) {
+          effectiveRadius = type === 'fuel' ? 25000 : 12000;
+          status.textContent = 'Élargissement de la recherche à ' + effectiveRadius / 1000 + ' km…';
+          try {
+            elements = await request(type, origin.coords, effectiveRadius, cuisine, signal);
+            if (signal.aborted) return;
+            items = collect(elements, origin.coords, type).slice(0,count);
+          } catch (e) {
+            if (signal.aborted) return;
+            effectiveRadius = radius; // keep the first successful result if the expansion failed
+          }
+        }
         const area = ' autour de ' + origin.label;
-        render(items, items.length ? items.length + (type === 'fuel' ? ' station-service' : ' restaurant' + (items.length > 1 ? 's' : '')) + area + ' · rayon ' + radius / 1000 + ' km' : 'Aucun résultat trouvé' + area + ' dans un rayon de ' + radius / 1000 + ' km.');
+        render(items, items.length ? items.length + (type === 'fuel' ? ' station-service' : ' restaurant' + (items.length > 1 ? 's' : '')) + area + ' · rayon ' + effectiveRadius / 1000 + ' km' : 'Aucun résultat trouvé' + area + ' dans un rayon de ' + effectiveRadius / 1000 + ' km.');
       });
     }
     fuel.onclick = () => search('fuel', 1, 10000);
