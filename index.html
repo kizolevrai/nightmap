@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-  :root { --cyan:var(--cyan); --pink:var(--pink); --red:#ff1744; --yellow:var(--yellow); --bg:#000000; --ink:#000000;
+  :root { --cyan:#00e5ff; --pink:#ff4fd8; --red:#ff1744; --yellow:#ffd400; --bg:#000000; --ink:#000000;
           --cyan-rgb:0,229,255; --pink-rgb:255,79,216; --red-rgb:255,23,68; --bg-rgb:0,0,0;
           --font:"Share Tech Mono", Consolas, "Courier New", monospace; --ctrl:invert(1) hue-rotate(150deg); }
   html, body { margin:0; height:100%; background:var(--bg); font-family:var(--font); }
@@ -122,6 +122,9 @@
   [data-fx~="pixel"] :is(#q,#q0,.star,#tools button,#info,#opts,#sugg,#alts button,#modes button,#row button,#gps,.maplibregl-ctrl-group) { border-radius:0 !important; border-width:3px; }
   [data-fx~="pixel"] body { font-weight:700; }
 </style>
+<link rel="stylesheet" href="ux.css">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="poi.css">
 </head>
 <body>
 <div id="map"></div>
@@ -137,11 +140,12 @@
 </div>
 <ul id="sugg" hidden></ul>
 <div id="tools">
-  <button id="tilt">3D</button>
+  <button id="tilt" aria-label="Basculer entre 2D et 3D">3D</button>
+  <button id="walk" aria-pressed="false" title="Mode piéton">🚶 Piéton</button>
   <button id="locate" class="on">Suivi</button>
   <button id="hd" class="on">Cap ↑</button>
   <button id="opt">Options</button>
-  <button id="fs">Plein écran</button>
+  <button id="fs">⛶ Plein écran</button>
 </div>
 <div id="opts" hidden>
   <label>Thème <select id="o-theme"><option value="night">Night City (cyberpunk)</option><option value="zelda">Hyrule (Zelda)</option><option value="pokemon">Kanto (Pokémon)</option></select></label>
@@ -153,9 +157,15 @@
   <label><input type="text" id="o-key" placeholder="Clé API TomTom (gratuite)"></label>
   <small>Le trafic en direct demande une clé gratuite sur developer.tomtom.com. Les options de trajet s'appliquent en voiture.</small>
 </div>
-<div id="gps" hidden></div>
-<div id="info" hidden>
+<div id="gps" role="status" hidden></div>
+<button id="exit-fs" aria-label="Quitter le plein écran" title="Quitter le plein écran" hidden>↙</button>
+<section id="nav-hud" hidden aria-label="Itinéraire sélectionné">
+  <div class="nav-copy"><small id="nav-label"></small><strong id="nav-stats"></strong><span id="nav-step"></span></div>
+  <div class="nav-actions"><button id="nav-overview" aria-label="Vue d’ensemble" title="Vue d’ensemble">⌖</button><button id="nav-edit" title="Modifier le trajet">Modifier</button><button id="nav-fs" aria-label="Plein écran" title="Plein écran">⛶</button><button id="nav-end" aria-label="Terminer l’itinéraire" title="Terminer l’itinéraire">✕</button></div>
+</section>
+<section id="info" hidden aria-label="Préparer l’itinéraire">
   <div id="label"></div>
+  <small id="route-hint">Choisis un trajet sur la carte pour le suivre.</small>
   <div id="alts"></div>
   <div id="modes">
     <button data-mode="car" class="on">Voiture</button>
@@ -163,12 +173,12 @@
     <button data-mode="foot">À pied</button>
   </div>
   <div id="row">
-    <div id="stats"></div>
+    <div id="stats" role="status"></div>
     <button id="overview" class="ghost">Aperçu</button>
     <button id="clear" class="ghost">Effacer</button>
     <button id="route">Tracer</button>
   </div>
-</div>
+</section>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -213,7 +223,10 @@ const style = {
       filter: cls(["motorway","trunk","primary","secondary","tertiary"]),
       paint: { "line-color": YEL, "line-width": w(0.6, 1.6, 4), "line-dasharray": [2, 5], "line-opacity": 0.9 } },
 
-    // bâtiments rouges
+    // Empreintes en 2D pour les thèmes légers et le mode piéton.
+    { id: "building-flat", type: "fill", source: "omt", "source-layer": "building", minzoom: 13,
+      layout: { visibility: "none" }, paint: { "fill-color": "#405260", "fill-opacity": .7 } },
+    // bâtiments en volume
     { id: "buildings", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 13,
       paint: {
         "fill-extrusion-color": RED,
@@ -240,7 +253,7 @@ const map = new maplibregl.Map({
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 // suivi GPS en continu
-let lastPos = null, firstFix = true, follow = true, meMarker = null, prevPos = null, lastHd = null, headingUp = true;
+let lastPos = null, lastAccuracy = Infinity, firstFix = true, follow = true, meMarker = null, prevPos = null, lastHd = null, headingUp = true;
 const meEl = document.createElement("div");
 meEl.className = "me";
 const gpsBox = document.getElementById("gps");
@@ -277,6 +290,7 @@ hdBtn.onclick = () => {
 function onPos(p) {
   const c = p.coords;
   lastPos = [c.longitude, c.latitude];
+  lastAccuracy = c.accuracy;
   if (!meMarker) {
     meMarker = new maplibregl.Marker({ element: meEl, rotationAlignment: "map", pitchAlignment: "viewport" })
       .setLngLat(lastPos).addTo(map);
@@ -297,10 +311,11 @@ function onPos(p) {
   if (coarse) gpsBox.textContent = "Position approximative (environ " + Math.round(c.accuracy / 1000) + " km). Sur téléphone, active le GPS pour une position précise.";
 
   checkCam(c);
-  checkOffRoute();
+  if (!coarse) { updateNavigation(); checkOffRoute(); }
   if (firstFix) {
     firstFix = false;
-    map.flyTo({ center: lastPos, zoom: coarse ? 11 : 16.5, pitch: coarse ? 0 : 55, speed: 1.6 });
+    if (!dest) map.flyTo({ center: lastPos, zoom: coarse ? 11 : (mode === "foot" ? 17 : 16.5), pitch: coarse || !is3D ? 0 : 55, speed: 1.6 });
+    if (dest && !routes.length && !routing && c.accuracy <= 1000) route();
   } else if (follow && !coarse) {
     map.easeTo({ center: lastPos, duration: 900, bearing: (headingUp && moving) ? lastHd : map.getBearing(), offset: [0, Math.round(map.getContainer().clientHeight * (innerHeight > innerWidth ? 0.18 : 0.08))] });
   }
@@ -319,8 +334,9 @@ if (navigator.geolocation) {
 let is3D = true;
 document.getElementById("tilt").onclick = (e) => {
   is3D = !is3D;
-  map.easeTo({ pitch: is3D ? 55 : 0, bearing: is3D ? -15 : 0 });
+  map.easeTo({ pitch: is3D ? 55 : 0, bearing: headingUp && lastHd != null ? lastHd : 0, duration: 450 });
   e.target.textContent = is3D ? "3D" : "2D";
+  updateBuildings();
 };
 
 // tracé de l'itinéraire
@@ -335,7 +351,20 @@ map.on("load", () => {
     paint: { "line-color": "#ffffff", "line-width": 1.5 } }, "road-names");
 });
 
-let dest = null, marker = null, mode = "car";
+let dest = null, marker = null, mode = "car", navigation = false, routing = false, routeVersion = 0, routeAbort = null;
+const hud = document.getElementById("nav-hud");
+const mapReady = new Promise(resolve => map.once("load", resolve));
+function setNavigation(on) {
+  navigation = on;
+  document.body.classList.toggle("navigating", on);
+  hud.hidden = !on;
+  info.hidden = on || !dest;
+  if (on) {
+    document.getElementById("opts").hidden = true;
+    document.getElementById("sugg").hidden = true;
+    if (window.closeNearby) window.closeNearby();
+  }
+}
 const info = document.getElementById("info");
 const stats = document.getElementById("stats");
 const profiles = { car: "routed-car", bike: "routed-bike", foot: "routed-foot" };
@@ -348,11 +377,13 @@ function setDest(lngLat, label) {
   marker = new maplibregl.Marker({ element: el }).setLngLat(dest).addTo(map);
   document.getElementById("label").textContent = label;
   stats.textContent = "";
-  info.hidden = false;
+  setNavigation(false);
   clearRoute();
   byId("q").value = (label || "").split(",")[0];
   byId("r0").hidden = false;
   updateStars();
+  if (startPt || (lastPos && lastAccuracy <= 1000)) route();
+  else stats.textContent = "Localisation en attente ou choisis un départ.";
 }
 
 function getStart() {
@@ -369,8 +400,16 @@ const altsEl = document.getElementById("alts");
 let routes = [], selIdx = 0;
 const opt = { crit: "fast", noToll: false, noHw: false };
 
+function cancelRouteRequest() {
+  routeVersion++;
+  if (routeAbort) routeAbort.abort();
+  routeAbort = null; routing = false;
+}
 function clearRoute() {
-  routes = []; altsEl.innerHTML = "";
+  cancelRouteRequest();
+  routes = []; selIdx = 0; altsEl.innerHTML = "";
+  byId("route").textContent = "Tracer";
+  byId("route-hint").hidden = true;
   ["route", "alts"].forEach((id) => map.getSource(id) && map.getSource(id).setData(EMPTY));
 }
 
@@ -388,27 +427,41 @@ function dec6(str) {
   return out;
 }
 
+// Give each routing backend a bounded wait; the second backend remains available.
+async function routeJSON(url, outerSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (outerSignal?.aborted) abort();
+  else outerSignal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 12000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw Error("HTTP " + response.status);
+    return await response.json();
+  } finally { clearTimeout(timer); outerSignal?.removeEventListener("abort", abort); }
+}
 // API 1 : Valhalla (options, alternatives)
-async function viaValhalla(a, b) {
-  const costing = { car: "auto", bike: "bicycle", foot: "pedestrian" }[mode];
+async function viaValhalla(a, b, profile, options, signal) {
+  const costing = { car: "auto", bike: "bicycle", foot: "pedestrian" }[profile];
   const co = {};
-  if (mode === "car") {
-    co.auto = { shortest: opt.crit === "short" };
-    if (opt.noToll) co.auto.use_tolls = 0;
-    if (opt.noHw) co.auto.use_highways = 0;
+  if (profile === "car") {
+    co.auto = { shortest: options.crit === "short" };
+    if (options.noToll) co.auto.use_tolls = 0;
+    if (options.noHw) co.auto.use_highways = 0;
   }
   const req = { locations: [{ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }], costing,
-    costing_options: co, alternates: 2, directions_type: "none", units: "kilometers" };
-  const j = await (await fetch("https://valhalla1.openstreetmap.de/route?json=" + encodeURIComponent(JSON.stringify(req)))).json();
+    costing_options: co, alternates: 2, directions_type: "instructions", language: "fr-FR", units: "kilometers" };
+  const j = await routeJSON("https://valhalla1.openstreetmap.de/route?json=" + encodeURIComponent(JSON.stringify(req)), signal);
   const trips = [j.trip].concat((j.alternates || []).map((x) => x.trip)).filter(Boolean);
   if (!trips.length) throw new Error("valhalla");
-  return trips.map((t) => ({ coords: dec6(t.legs[0].shape), km: t.summary.length, min: Math.round(t.summary.time / 60) }));
+  return trips.map((t) => ({ coords: dec6(t.legs[0].shape), km: t.summary.length, min: Math.round(t.summary.time / 60),
+    maneuvers: (t.legs[0].maneuvers || []).map(m => ({ index: m.begin_shape_index, text: m.instruction })).filter(m => Number.isInteger(m.index) && m.text) }));
 }
 // API 2 : OSRM (secours)
-async function viaOsrm(a, b) {
-  const url = "https://routing.openstreetmap.de/" + profiles[mode] + "/route/v1/driving/" + a.join(",") + ";" + b.join(",") +
+async function viaOsrm(a, b, profile, signal) {
+  const url = "https://routing.openstreetmap.de/" + profiles[profile] + "/route/v1/driving/" + a.join(",") + ";" + b.join(",") +
     "?overview=full&geometries=geojson&alternatives=true";
-  const j = await (await fetch(url)).json();
+  const j = await routeJSON(url, signal);
   if (!j.routes || !j.routes.length) throw new Error("osrm");
   return j.routes.map((r) => ({ coords: r.geometry.coordinates, km: r.distance / 1000, min: Math.round(r.duration / 60) }));
 }
@@ -422,79 +475,162 @@ function eta(m) {
   return new Date(Date.now() + m * 60000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
-function draw(fit) {
+function routeFeature(r, i) {
+  return { type: "Feature", properties: { routeIndex: i }, geometry: { type: "LineString", coordinates: r.coords } };
+}
+function draw(fit = false) {
   const sel = routes[selIdx];
-  map.getSource("route").setData({ type: "Feature", geometry: { type: "LineString", coordinates: sel.coords } });
-  map.getSource("alts").setData({ type: "FeatureCollection", features:
-    routes.filter((_, i) => i !== selIdx).map((r) => ({ type: "Feature", geometry: { type: "LineString", coordinates: r.coords } })) });
+  if (!sel) return;
+  map.getSource("route").setData(routeFeature(sel, selIdx));
+  map.getSource("alts").setData({ type: "FeatureCollection", features: navigation ? [] :
+    routes.map((r, i) => routeFeature(r, i)).filter((f) => f.properties.routeIndex !== selIdx) });
   stats.textContent = sel.km.toFixed(1) + " km · " + fmt(sel.min) + " · arrivée " + eta(sel.min);
+  byId("route").textContent = "Démarrer";
+  byId("route-hint").hidden = false;
   altsEl.innerHTML = "";
   routes.forEach((r, i) => {
     const b = document.createElement("button");
     b.textContent = (i === 0 ? (opt.crit === "short" && mode === "car" ? "Court" : "Rapide") : "Option " + (i + 1)) + " · " + fmt(r.min);
-    if (i === selIdx) b.className = "on";
+    b.classList.toggle("on", i === selIdx);
+    b.setAttribute("aria-pressed", String(i === selIdx));
     b.onclick = () => { selIdx = i; draw(false); };
     altsEl.appendChild(b);
   });
-  if (fit) closeView(sel);
+  updateNavigation();
+  if (fit) overview(true);
 }
-
 function closeView(sel) {
   const c0 = sel.coords[0];
   let ahead = sel.coords[sel.coords.length - 1];
   for (const c of sel.coords) { if (distM(c0, c) > 120) { ahead = c; break; } }
-  is3D = true; document.getElementById("tilt").textContent = "3D";
   const mine = !startPt && !!lastPos;
   follow = mine; locateBtn.classList.toggle("on", mine);
-  map.flyTo({ center: mine ? lastPos : c0, zoom: 17, pitch: 60, bearing: bearingOf(c0, ahead), speed: 1.4,
-    offset: [0, Math.round(map.getContainer().clientHeight * 0.18)] });
+  map.flyTo({ center: mine ? lastPos : c0, zoom: mode === "foot" ? 17.5 : 17,
+    pitch: is3D ? 55 : 0, bearing: headingUp ? (lastHd != null && mine ? lastHd : bearingOf(c0, ahead)) : 0,
+    speed: 1.4, offset: [0, Math.round(map.getContainer().clientHeight * 0.12)] });
 }
-function overview() {
+function overview(all = false) {
   if (!routes.length) return;
   const bb = new maplibregl.LngLatBounds();
-  routes[selIdx].coords.forEach((c) => bb.extend(c));
+  (all ? routes : [routes[selIdx]]).forEach(r => r.coords.forEach(c => bb.extend(c)));
   follow = false; locateBtn.classList.remove("on");
-  map.fitBounds(bb, { padding: { top: 90, bottom: 230, left: 40, right: 40 }, pitch: 0, bearing: 0 });
+  const mapHeight = map.getContainer().clientHeight;
+  const top = navigation ? 95 : Math.min(140, mapHeight * .24);
+  const bottom = navigation ? 40 : Math.min(220, mapHeight * .39);
+  const left = navigation || innerWidth > innerHeight ? 40 : Math.min(140, Math.round(innerWidth * .36));
+  map.fitBounds(bb, { padding: { top, bottom, left, right: 42 }, pitch: 0, bearing: 0, maxZoom: 17, duration: 750 });
+}
+function startNavigation(i = selIdx) {
+  if (!routes[i]) return;
+  selIdx = i; setNavigation(true); draw(); closeView(routes[i]);
+}
+function editNavigation() {
+  setNavigation(false); draw(true); wake();
+}
+function resetDestination() {
+  setNavigation(false);
+  dest = null; info.hidden = true; byId("r0").hidden = true; byId("q").value = "";
+  useMyPos();
+  if (marker) { marker.remove(); marker = null; }
+  clearRoute(); wake();
+}
+function changeMode(next) {
+  if (!profiles[next] || next === mode) return;
+  mode = next;
+  document.querySelectorAll("#modes button").forEach(x => {
+    x.classList.toggle("on", x.dataset.mode === mode);
+    x.setAttribute("aria-pressed", String(x.dataset.mode === mode));
+  });
+  byId("walk").classList.toggle("on", mode === "foot");
+  byId("walk").setAttribute("aria-pressed", String(mode === "foot"));
+  is3D = mode !== "foot"; byId("tilt").textContent = is3D ? "3D" : "2D";
+  map.easeTo({ pitch: is3D ? 55 : 0, bearing: headingUp && lastHd != null ? lastHd : 0, duration: 450 });
+  updateBuildings();
+  if (dest) { setNavigation(false); clearRoute(); route(); }
 }
 
-// recalcul automatique si tu quittes le trajet
+// Progress along segments (not just vertices); used only for a live GPS start.
+function routeProgress(coords, pos) {
+  let total = 0, travelled = 0, bestDistance = Infinity, bestIndex = 0;
+  const scale = Math.cos(pos[1] * Math.PI / 180);
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1], b = coords[i], dx = (b[0]-a[0])*scale, dy = b[1]-a[1];
+    const px = (pos[0]-a[0])*scale, py = pos[1]-a[1], denom = dx*dx+dy*dy;
+    const t = denom ? Math.max(0, Math.min(1, (px*dx+py*dy)/denom)) : 0;
+    const length = distM(a,b), distance = distM(pos,[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+    if (distance < bestDistance) { bestDistance = distance; travelled = total + t*length; bestIndex = i-1; }
+    total += length;
+  }
+  return { distance: bestDistance, left: Math.max(0, total-travelled), total, index: bestIndex };
+}
+function updateNavigation() {
+  if (!navigation || !routes[selIdx]) return;
+  const sel = routes[selIdx];
+  const p = !startPt && lastPos && lastAccuracy <= 100 ? routeProgress(sel.coords,lastPos) : null;
+  const live = p && p.total && p.distance < 120;
+  const km = live ? p.left/1000 : sel.km, min = live ? Math.max(0, Math.round(sel.min*p.left/p.total)) : sel.min;
+  byId("nav-label").textContent = byId("label").textContent;
+  byId("nav-stats").textContent = fmt(min) + " · " + km.toFixed(1) + " km · " + eta(min);
+  const next = sel.maneuvers?.find(m => m.index > (live ? p.index : 0));
+  byId("nav-step").textContent = live && next ? next.text : (startPt ? "Aperçu du trajet depuis le départ choisi" : "Suis le tracé");
+}
 let lastReroute = 0;
 function checkOffRoute() {
-  if (!routes.length || startPt || !dest || !lastPos) return;
+  if (!navigation || routing || !routes.length || startPt || !dest || !lastPos || lastAccuracy > 100) return;
   const now = Date.now();
   if (now - lastReroute < 20000) return;
-  let best = Infinity;
-  for (const c of routes[selIdx].coords) { best = Math.min(best, distM(lastPos, c)); if (best < 60) return; }
-  if (best > 120) { lastReroute = now; route(true); }
+  if (routeProgress(routes[selIdx].coords,lastPos).distance > 120) { lastReroute = now; route(true); }
 }
 
-async function route(auto = false) {
+async function route(auto = false, startAfter = false) {
   if (!dest) return;
-  stats.textContent = "Calcul…";
-  let start;
-  try { start = startPt || lastPos || await getStart(); }
-  catch (e) { stats.textContent = "Active la localisation du navigateur."; return; }
-  let list;
-  try { list = await viaValhalla(start, dest); }
-  catch (e1) {
-    try { list = await viaOsrm(start, dest); }
-    catch (e2) { stats.textContent = "Aucun trajet trouvé, réessaie."; return; }
-  }
-  routes = list; selIdx = 0;
-  draw(!auto);
+  cancelRouteRequest();
+  const version = routeVersion, controller = new AbortController();
+  routeAbort = controller; routing = true;
+  const destination = [...dest], profile = mode, options = {...opt};
+  const status = (text) => { if (version === routeVersion) { stats.textContent = text; if (navigation) byId("nav-step").textContent = text; } };
+  status(auto ? "Recalcul du trajet…" : "Calcul du trajet…");
+  try {
+    let start;
+    try { start = startPt || lastPos || await getStart(); }
+    catch (e) { status("Active le GPS ou choisis un départ."); return; }
+    if (version !== routeVersion) return;
+    let list;
+    try { list = await viaValhalla(start, destination, profile, options, controller.signal); }
+    catch (e) {
+      if (controller.signal.aborted) return;
+      try { list = await viaOsrm(start, destination, profile, controller.signal); }
+      catch (e2) { if (!controller.signal.aborted) status("Aucun trajet trouvé. Réessaie."); return; }
+    }
+    await mapReady;
+    if (version !== routeVersion) return;
+    list = list.filter(r => Array.isArray(r.coords) && r.coords.length > 1 && Number.isFinite(r.km) && Number.isFinite(r.min));
+    if (!list.length) { status("Aucun trajet trouvé. Réessaie."); return; }
+    routes = list; selIdx = 0;
+    if (startAfter) startNavigation(0);
+    else draw(!auto);
+  } finally { if (version === routeVersion) { routeAbort = null; routing = false; } }
 }
 
-document.getElementById("route").onclick = () => route();
-document.getElementById("overview").onclick = () => overview();
-document.getElementById("clear").onclick = () => {
-  info.hidden = true; dest = null; byId("r0").hidden = true; byId("q").value = ""; useMyPos();
-  if (marker) marker.remove();
-  clearRoute();
-};
-document.querySelectorAll("#modes button").forEach((b) => b.onclick = () => {
-  mode = b.dataset.mode;
-  document.querySelectorAll("#modes button").forEach((x) => x.classList.toggle("on", x === b));
-  if (dest && stats.textContent.includes("km")) route();
+byIdEarly("route").onclick = () => routes.length ? startNavigation() : route(false, true);
+byIdEarly("overview").onclick = () => overview(true);
+byIdEarly("clear").onclick = resetDestination;
+byIdEarly("nav-edit").onclick = editNavigation;
+byIdEarly("nav-end").onclick = resetDestination;
+byIdEarly("nav-overview").onclick = () => { if (!routes.length) return; if (follow || startPt) overview(); else closeView(routes[selIdx]); };
+byIdEarly("walk").onclick = () => changeMode(mode === "foot" ? "car" : "foot");
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => changeMode(b.dataset.mode));
+function byIdEarly(id) { return document.getElementById(id); }
+map.on("click", e => {
+  if (navigation || !routes.length || !map.getLayer("route-hit")) return;
+  const point = e.point, range = 9;
+  const hits = map.queryRenderedFeatures([[point.x-range,point.y-range],[point.x+range,point.y+range]], { layers: ["route-hit", "alt-hit"] });
+  if (hits.length) startNavigation(Number(hits[0].properties.routeIndex));
+});
+map.on("mousemove", e => {
+  if (!map.getLayer("route-hit") || navigation) { map.getCanvas().style.cursor = ""; return; }
+  const hits = map.queryRenderedFeatures(e.point, { layers:["route-hit","alt-hit"] });
+  map.getCanvas().style.cursor = hits.length ? "pointer" : "";
 });
 
 // appui long sur la carte = choisir la destination
@@ -544,7 +680,7 @@ function useMyPos() {
   startPt = null; byId("q0").value = "Ma position";
   if (startMarker) { startMarker.remove(); startMarker = null; }
   updateStars();
-  if (dest) route();
+  if (dest) { setNavigation(false); clearRoute(); route(); }
 }
 function choose(id, c, label) {
   if (id === "q0") {
@@ -554,10 +690,10 @@ function choose(id, c, label) {
     d.className = "pin start";
     startMarker = new maplibregl.Marker({ element: d }).setLngLat(c).addTo(map);
     updateStars();
-    if (dest) route();
+    if (dest) { setNavigation(false); clearRoute(); route(); }
   } else {
     setDest(c, label);
-    map.flyTo({ center: c, zoom: 16, speed: 1.6 });
+    if (!startPt && !lastPos) map.flyTo({ center: c, zoom: 16, speed: 1.6 });
   }
 }
 
@@ -576,7 +712,7 @@ function render(input, items) {
       li.appendChild(x);
     }
     if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; li.appendChild(sm); }
-    li.addEventListener("click", () => { it.pick(); sugg.hidden = true; input.blur(); });
+    li.addEventListener("click", () => { seq++; clearTimeout(timer); it.pick(); sugg.hidden = true; input.blur(); });
     sugg.appendChild(li);
   });
   const r = input.getBoundingClientRect();
@@ -618,7 +754,7 @@ async function lookup(input, text) {
 ["q0", "q"].forEach((id) => {
   const input = byId(id);
   input.addEventListener("input", () => {
-    clearTimeout(timer);
+    clearTimeout(timer); seq++;
     const t = input.value.trim();
     if (t.length < 2) { showDefaults(input); return; }
     timer = setTimeout(() => lookup(input, t), 220);
@@ -628,13 +764,16 @@ async function lookup(input, text) {
 });
 byId("s0").onclick = () => toggleFav("q0");
 byId("s1").onclick = () => toggleFav("q");
-document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#bar, #sugg")) sugg.hidden = true; });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#bar, #sugg")) { sugg.hidden = true; seq++; clearTimeout(timer); } });
 
 // ---------- couches : alternatives, radars, trafic ----------
 map.on("load", () => {
   map.addSource("alts", { type: "geojson", data: EMPTY });
   map.addLayer({ id: "alt-line", type: "line", source: "alts", layout: { "line-cap": "round" },
     paint: { "line-color": "#9fe9ff", "line-width": 4, "line-opacity": 0.55, "line-dasharray": [2, 2] } }, "route-glow");
+  // Large invisible hit zones make both selected and alternative lines easy to tap.
+  map.addLayer({ id:"alt-hit", type:"line", source:"alts", paint:{"line-width":22,"line-opacity":0} }, "route-glow");
+  map.addLayer({ id:"route-hit", type:"line", source:"route", paint:{"line-width":22,"line-opacity":0} }, "road-names");
 
   map.addSource("cams", { type: "geojson", data: EMPTY });
   map.addLayer({ id: "cams-glow", type: "circle", source: "cams", paint: { "circle-radius": 14, "circle-color": "#ff9100", "circle-opacity": 0.45, "circle-blur": 0.8 } });
@@ -649,7 +788,7 @@ map.on("load", () => {
 const cams = new Map();
 let camsOn = true, camTimer = null;
 async function loadCams() {
-  if (!camsOn || map.getZoom() < 11) return;
+  if (!camsOn || map.getZoom() < 11 || !map.getSource("cams")) return;
   const b = map.getBounds();
   const q = '[out:json][timeout:20];node["highway"="speed_camera"](' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].join(",") + ");out;";
   try {
@@ -658,7 +797,7 @@ async function loadCams() {
       const props = {}; if (n.tags && n.tags.maxspeed) props.maxspeed = n.tags.maxspeed;
       cams.set(n.id, { type: "Feature", geometry: { type: "Point", coordinates: [n.lon, n.lat] }, properties: props });
     });
-    map.getSource("cams").setData({ type: "FeatureCollection", features: [...cams.values()] });
+    if (camsOn && map.getSource("cams")) map.getSource("cams").setData({ type: "FeatureCollection", features: [...cams.values()] });
   } catch (e) { console.error(e); }
 }
 map.on("moveend", () => { clearTimeout(camTimer); camTimer = setTimeout(loadCams, 700); });
@@ -698,9 +837,9 @@ function applyTraffic() {
 
 // panneau d'options
 const $ = (id) => document.getElementById(id);
-$("opt").onclick = () => { $("opts").hidden = !$("opts").hidden; };
+$("opt").onclick = () => { $("opts").hidden = !$("opts").hidden; if (!$("opts").hidden && window.closeNearby) window.closeNearby(); };
 $("o-key").value = getKey();
-const rerun = () => { if (routes.length) route(); };
+const rerun = () => { if (dest) { setNavigation(false); clearRoute(); route(); } };
 $("o-crit").onchange = (e) => { opt.crit = e.target.value; rerun(); };
 $("o-toll").onchange = (e) => { opt.noToll = e.target.checked; rerun(); };
 $("o-hw").onchange = (e) => { opt.noHw = e.target.checked; rerun(); };
@@ -716,27 +855,49 @@ $("o-traf").onchange = (e) => {
 };
 $("o-key").onchange = (e) => { try { localStorage.setItem("tt-key", e.target.value.trim()); } catch (x) {} applyTraffic(); };
 
-// immersion : l'interface se cache après 5 s sans toucher l'écran
-let calmT = null;
-const busy = () => document.activeElement.tagName === "INPUT" || !byId("opts").hidden || !sugg.hidden;
-function wake() {
-  document.body.classList.remove("calm");
-  clearTimeout(calmT);
-  calmT = setTimeout(() => { if (busy()) wake(); else document.body.classList.add("calm"); }, 5000);
-}
-["pointerdown", "touchstart", "wheel", "keydown"].forEach((t) => document.addEventListener(t, wake, { capture: true, passive: true }));
-wake();
-
+// Navigation and fullscreen have explicit states; no surprise timer while planning.
+function wake() { document.body.classList.remove("calm"); }
 // écran toujours allumé + plein écran
 let lock = null;
 async function keepAwake() { try { if ("wakeLock" in navigator) lock = await navigator.wakeLock.request("screen"); } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 document.addEventListener("pointerdown", keepAwake, { once: true });
 keepAwake();
-byId("fs").onclick = async () => {
-  try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) {}
+let nativeFullscreen = false;
+function setImmersive(on) {
+  document.body.classList.toggle("immersive", on);
+  byId("exit-fs").hidden = !on;
+  if (on) {
+    byId("opts").hidden = true; sugg.hidden = true; document.activeElement?.blur();
+    if (window.closeNearby) window.closeNearby();
+  }
+  requestAnimationFrame(() => map.resize());
+}
+async function enterImmersive() {
+  setImmersive(true); // immediate, even when native fullscreen is unsupported (e.g. iOS)
+  try {
+    if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+      nativeFullscreen = !!document.fullscreenElement;
+    }
+  } catch (e) {} // CSS fullscreen remains available
   keepAwake();
-};
+}
+byId("fs").onclick = enterImmersive;
+byId("nav-fs").onclick = enterImmersive;
+async function leaveImmersive() {
+  setImmersive(false);
+  if (document.fullscreenElement) try { await document.exitFullscreen(); } catch (e) {}
+  nativeFullscreen = false;
+}
+byId("exit-fs").onclick = leaveImmersive;
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement) { nativeFullscreen = true; setImmersive(true); }
+  else if (nativeFullscreen) { nativeFullscreen = false; setImmersive(false); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.body.classList.contains("immersive")) leaveImmersive();
+});
 window.addEventListener("resize", () => map.resize());
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
@@ -827,7 +988,54 @@ add("gta6", { cyan: "#2f5671", pink: "#ff2d87", red: "#ff2d87", yellow: "#f0b429
     roads: ["#ffffff", "#ffffff", "#f4e6a8"], traffic: "#d7c27a", build: "#bfcfdc", lbl: ["#44627a", "#2f5671", "#eef3f6"],
     route: ["#ff2d87", "#ff2d87", "#ffffff"], alt: "#6f93b3", cam: ["#ff9f43", "#ff2d87", "#ffffff", "#7a2e58"],
     ops: { woodOp: 0.8, grassOp: 0.6, glowOp: 0.45, pathOp: 0.8, buildOp: 0.95 } }, "round");
-const LABELS = { night: "Night City (cyberpunk)", eva: "Neon Genesis", matrix: "Matrix", vapor: "Vaporwave", thermal: "Thermique",
+
+// Trois styles sobres, pensés pour la lisibilité et les petits écrans.
+add("basic", { cyan: "#24425c", pink: "#145cc2", red: "#1958a8", yellow: "#956100", bg: "#ffffff", ink: "#ffffff", font: SANS, ctrl: "none" },
+  { bg: "#f0efea", water: "#a9d8ec", park: "#cde5c0", wood: "#bbd7b4", grass: "#dce9cf", glow: "#bbc0c4", rail: "#939aa2",
+    roads: ["#ffffff", "#ffffff", "#f7e6ac"], traffic: "#b7a56a", build: "#bfc5cb", lbl: ["#4c565f", "#263b4b", "#f0efea"],
+    route: ["#174c9a", "#2878df", "#e7f2ff"], alt: "#60788f", cam: ["#bd580d", "#b94c0d", "#ffffff", "#843706"],
+    ops: { glowOp: .16, woodOp: 1, grassOp: .6, pathOp: .8, buildOp: .56 } }, "round light economy");
+add("oled", { cyan: "#d4e4ee", pink: "#68e5ce", red: "#ff8992", yellow: "#fac975", bg: "#090e13", ink: "#091318", font: SANS },
+  { bg: "#05070a", water: "#0e2230", park: "#122117", wood: "#14291f", grass: "#182219", glow: "#283544", rail: "#54606c",
+    roads: ["#353f4d", "#566477", "#8596a7"], traffic: "#e5aa54", build: "#26313c", lbl: ["#b8c5d2", "#e7f0f7", "#05070a"],
+    route: ["#071b21", "#54dcc5", "#c5fff3"], alt: "#a1afc5", cam: ["#f5ae5d", "#f5ae5d", "#0a1018", "#ffdca7"],
+    ops: { glowOp: 0, woodOp: .7, grassOp: .3, pathOp: .75, buildOp: .7 } }, "round economy");
+add("rally", { cyan: "#e6eef7", pink: "#ffc64c", red: "#ffc64c", yellow: "#ffc64c", bg: "#121820", ink: "#121820", font: NARROW },
+  { bg: "#1a2028", water: "#19354b", park: "#293d32", wood: "#2b4237", grass: "#303e32", glow: "#131922", rail: "#79828b",
+    roads: ["#555e68", "#8d9ba4", "#d0d5da"], traffic: "#eaa82c", build: "#373e47", lbl: ["#d0d7e0", "#f3f5f8", "#1a2028"],
+    route: ["#523500", "#ffc64c", "#fff4d2"], alt: "#8cc1e7", cam: ["#f87575", "#ff8b89", "#121820", "#ffc4bc"],
+    ops: { glowOp: 0, woodOp: 1, grassOp: .45, pathOp: .7, buildOp: .68 } }, "economy");
+
+// Hiérarchie cartographique propre à chaque univers, pas simplement un filtre coloré.
+// Les routes de fond et les bâtiments passent derrière la navigation.
+const THEME_TUNING = {
+  night:     { minor:"#215761", mid:"#16a7b9", major:"#7be9f4", water:"#111b40", park:"#10191c", wood:"#102129", grassOp:.24, build:heat([0,"#39131d",18,"#802134",55,"#a82747",105,"#ff426a"]), buildOp:.78, glowOp:.13, glowBlur:3, pathOp:.55, lblRoad:"#88d8e2", routeGlow:"#2e0834", routeLine:"#ff4fd8", routeCore:"#ffd9f5", alt:"#7dd5eb" },
+  eva:       { minor:"#42683a", mid:"#7da94a", major:"#c9ef81", build:heat([0,"#43304e",30,"#733c52",85,"#b35b40"]), buildOp:.78, glowOp:.10, glowBlur:2, routeGlow:"#492527", routeLine:"#ff8c35", routeCore:"#fff1cb", alt:"#c6e4a0" },
+  matrix:    { minor:"#21532f", mid:"#31894a", major:"#70df93", build:"#153e2a", buildOp:.75, glowOp:.12, glowBlur:2, routeGlow:"#113b22", routeLine:"#cbffe1", routeCore:"#f3fff5", alt:"#7dbe94" },
+  vapor:     { minor:"#8b588a", mid:"#bd78bd", major:"#78d0e9", build:heat([0,"#54326f",30,"#795093",80,"#558aa3"]), buildOp:.74, glowOp:.10, glowBlur:2, routeGlow:"#075647", routeLine:"#44f0be", routeCore:"#d6fff1", alt:"#e6c6ff" },
+  thermal:   { minor:"#784f9a", mid:"#b06681", major:"#eeab6d", build:heat([0,"#44276d",20,"#7e397d",50,"#ae5369",100,"#e98c53"]), buildOp:.74, glowOp:.12, glowBlur:2, routeGlow:"#8b3c18", routeLine:"#fff4a8", routeCore:"#ffffff", alt:"#dfb4d7" },
+  zelda:     { bg:"#eee3c5", minor:"#bc9b61", mid:"#9e7940", major:"#785725", rail:"#8c8063", build:"#a78963", buildOp:.68, glowOp:.08, glowBlur:1, routeGlow:"#173c77", routeLine:"#316bd0", routeCore:"#e5f1ff", alt:"#807548", grassOp:.65 },
+  namek:     { bg:"#267f8f", water:"#81c56e", park:"#246f7d", wood:"#1c676d", minor:"#c78e5b", mid:"#e4a46d", major:"#ffce77", build:"#accab7", buildOp:.67, glowOp:.06, glowBlur:1, routeGlow:"#422061", routeLine:"#bd85ff", routeCore:"#f8edff", alt:"#f5e1bc" },
+  sumie:     { minor:"#8d8a82", mid:"#53534e", major:"#272725", build:"#81817a", buildOp:.65, glowOp:0, routeGlow:"#f1ebdd", routeLine:"#b92834", routeCore:"#ffbbc0", alt:"#656c74" },
+  minecraft: { minor:"#a3825e", mid:"#7b7f7d", major:"#d5d4cb", build:"#747d77", buildOp:.78, glowOp:0, routeGlow:"#592b23", routeLine:"#f47a50", routeCore:"#fff1c8", alt:"#e2e8e2" },
+  gameboy:   { minor:"#6f8b28", mid:"#456624", major:"#1b4323", build:"#58752a", buildOp:.66, glowOp:0, routeGlow:"#e6ef94", routeLine:"#163a20", routeCore:"#c7dd56", alt:"#456624" },
+  gta5:      { bg:"#45494b", minor:"#818789", mid:"#a9adae", major:"#d2d6d5", build:"#36393d", buildOp:.72, glowOp:.08, glowBlur:1, routeGlow:"#38255e", routeLine:"#bd8cff", routeCore:"#f1dcff", alt:"#b9dbe5" },
+  gta6:      { minor:"#fafbfd", mid:"#ffffff", major:"#fae3a8", build:"#a6bfca", buildOp:.6, glowOp:.17, glowBlur:1.75, routeGlow:"#873157", routeLine:"#e3357f", routeCore:"#ffe9f2", alt:"#597e9e" },
+  hollow:    { minor:"#3f5069", mid:"#7e8ba6", major:"#bac5dc", build:"#65758d", buildOp:.40, glowOp:.10, glowBlur:2, routeGlow:"#22547a", routeLine:"#aee9ff", routeCore:"#f4fcff", alt:"#92a5c9" },
+  blueprint: { minor:"#6393bf", mid:"#9dd2f1", major:"#e4f2fd", build:"#acd0e6", buildOp:.24, glowOp:.04, glowBlur:1, routeGlow:"#664c09", routeLine:"#ffdd64", routeCore:"#ffffe2", alt:"#c4dfee" },
+  basic:     { glowBlur:1.5 },
+  oled:      { glowOp:0 },
+  rally:     { glowOp:0 }
+};
+Object.entries(THEME_TUNING).forEach(([id,m]) => Object.assign(THEMES[id].map,m));
+THEMES.night.fx = "caps"; // réserve l’effet rétro aux styles qui le demandent
+THEMES.eva.fx = "caps";
+THEMES.matrix.fx = "caps";
+THEMES.thermal.fx = "caps";
+THEMES.gta6.ui.pink="#b61d62"; THEMES.gta6.ui.red="#b61d62";
+THEMES.gameboy.ui.pink="#c1d94b";
+
+const LABELS = { basic: "Basique (clair)", oled: "OLED Drive (léger)", rally: "Night Rally (léger)", night: "Night City (cyberpunk)", eva: "Neon Genesis", matrix: "Matrix", vapor: "Vaporwave", thermal: "Thermique",
   zelda: "Hyrule (Zelda)", namek: "Namek", sumie: "Encre japonaise", minecraft: "Minecraft", gameboy: "Game Boy",
   gta5: "GTA V (Los Santos)", gta6: "GTA VI (Vice City)", hollow: "Hollow Knight", blueprint: "Plan d'architecte" };
 {
@@ -839,6 +1047,12 @@ const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(
 let themeId = "night";
 try { themeId = localStorage.getItem("theme") || "night"; } catch (e) {}
 
+function updateBuildings() {
+  const economical = (THEMES[themeId]?.fx || "").includes("economy");
+  const flat = !is3D || economical;
+  if (map.getLayer("building-flat")) map.setLayoutProperty("building-flat", "visibility", flat ? "visible" : "none");
+  if (map.getLayer("buildings")) map.setLayoutProperty("buildings", "visibility", flat ? "none" : "visible");
+}
 function applyTheme(id) {
   themeId = THEMES[id] ? id : "night";
   const t = THEMES[themeId], u = t.ui, m = t.map, r = document.documentElement;
@@ -860,11 +1074,29 @@ function applyTheme(id) {
   sp("minor", "line-color", m.minor); sp("mid", "line-color", m.mid); sp("major", "line-color", m.major);
   sp("traffic", "line-color", m.traffic);
   sp("buildings", "fill-extrusion-color", m.build);
+  sp("building-flat", "fill-color", m.build);
+  sp("building-flat", "fill-opacity", m.buildOp ?? .7);
+  updateBuildings();
   sp("buildings", "fill-extrusion-opacity", m.buildOp == null ? 0.92 : m.buildOp);
   sp("road-names", "text-color", m.lblRoad); sp("road-names", "text-halo-color", m.halo);
   sp("places", "text-color", m.lblPlace); sp("places", "text-halo-color", m.halo);
-  sp("route-glow", "line-color", m.routeGlow); sp("route-line", "line-color", m.routeLine); sp("route-core", "line-color", m.routeCore);
-  sp("alt-line", "line-color", m.alt);
+  // A casing is more readable and cheaper than a large full-route blur.
+  sp("route-glow", "line-color", m.routeGlow);
+  sp("route-glow", "line-width", 10); sp("route-glow", "line-blur", 0); sp("route-glow", "line-opacity", .95);
+  sp("route-line", "line-color", m.routeLine); sp("route-line", "line-width", 6);
+  sp("route-core", "line-color", m.routeCore); sp("route-core", "line-width", 1.1); sp("route-core", "line-opacity", .72);
+  sp("alt-line", "line-color", m.alt); sp("alt-line", "line-width", 4); sp("alt-line", "line-opacity", .86);
+  sp("glow", "line-blur", m.glowBlur ?? 1);
+  sp("glow", "line-width", w(2, 5, 14));
+  // Hide decorative dashed traffic; actual traffic uses separate TomTom layers.
+  // Keep the layer itself for compatibility with the current style.
+  if (map.getLayer("traffic")) map.setLayoutProperty("traffic", "visibility", "none");
+  if (map.getLayer("glow")) map.setLayoutProperty("glow", "visibility", m.glowOp ? "visible" : "none");
+  sp("minor", "line-width", w(.4, 1.35, 4));
+  sp("mid", "line-width", w(.9, 2.5, 8));
+  sp("major", "line-width", w(1.3, 4, 12));
+  sp("road-names", "text-halo-width", 1.4);
+  sp("places", "text-halo-width", 1.6);
   sp("cams-glow", "circle-color", m.camGlow); sp("cams-dot", "circle-color", m.camDot); sp("cams-dot", "circle-stroke-color", m.camStroke);
   sp("cams-label", "text-color", m.camLbl); sp("cams-label", "text-halo-color", m.halo);
   const sel = document.getElementById("o-theme");
@@ -878,6 +1110,10 @@ map.on("load", () => {
   applyTheme(themeId);
 });
 document.getElementById("o-theme").onchange = (e) => applyTheme(e.target.value);
+</script>
+<script src="poi.js"></script>
+<script>
+if (window.initNearby) window.initNearby({map, getPosition:()=>lastPos, onDestination:(coords,label)=>choose("q",coords,label)});
 </script>
 </body>
 </html>

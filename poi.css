@@ -1,0 +1,46 @@
+#nearby-panel {
+  position: absolute; z-index: 12; box-sizing: border-box;
+  top: calc(max(10px, env(safe-area-inset-top)) + 122px);
+  left: 140px; right: 12px; max-width: 430px;
+  max-height: calc(100dvh - 180px); overflow: auto;
+  padding: 14px; background: rgba(var(--bg-rgb), .97); color: var(--cyan);
+  border: 1px solid rgba(var(--cyan-rgb), .6); border-radius: 12px;
+  box-shadow: 0 8px 26px rgba(0,0,0,.30); font-size: 14px;
+}
+#nearby-panel[hidden], body.immersive #nearby-panel, body.fullscreen-ui #nearby-panel { display: none !important; }
+.nearby-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; gap:8px; }
+#nearby-panel button, #nearby-panel select {
+  font: inherit; color: var(--cyan); border: 1px solid rgba(var(--cyan-rgb), .45);
+  background: var(--bg); border-radius: 8px; min-height: 40px; padding: 8px; cursor:pointer;
+}
+#nearby-panel .nearby-close { min-width:40px; padding:0; font-size:24px; }
+.nearby-actions { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
+#nearby-panel button[aria-pressed=true] { background:var(--cyan); color:var(--ink); }
+.nearby-food { display:flex; flex-direction:column; gap:5px; }
+#nearby-panel select, #nearby-panel .nearby-restaurants { width:100%; margin-top:5px; }
+#nearby-panel .nearby-restaurants { background:var(--pink); color:var(--ink); border-color:transparent; }
+.nearby-status { margin:12px 0 6px; font-size:13px; overflow-wrap:anywhere; }
+.nearby-results { list-style:none; margin:0; padding:0; }
+.nearby-results li + li { margin-top:6px; }
+#nearby-panel .nearby-result { width:100%; text-align:left; overflow-wrap:anywhere; }
+.nearby-result strong, .nearby-result span { display:block; }
+.nearby-result span { margin-top:4px; font-size:12px; opacity:.85; }
+.nearby-note { display:block; font-size:11px; margin-top:8px; opacity:.85; }
+.nearby-note a { color:inherit; }
+.nearby-pin {
+  width:29px; height:29px; border-radius:50%; font:bold 10px/1 system-ui,sans-serif;
+  background:var(--bg); color:var(--cyan); border:2px solid var(--cyan);
+  box-shadow:0 2px 6px rgba(0,0,0,.45); cursor:pointer;
+}
+@media (max-width: 640px) {
+  #nearby-panel {
+    top:calc(max(10px, env(safe-area-inset-top)) + 120px); left:max(10px, env(safe-area-inset-left)); right:max(10px, env(safe-area-inset-right));
+    max-width:none; max-height:calc(100dvh - 155px);
+  }
+}
+@media (orientation:landscape) and (max-height:560px) {
+  #nearby-panel {
+    top:max(10px, env(safe-area-inset-top)); left:auto; right:max(10px, env(safe-area-inset-right));
+    width:min(50vw,430px); max-height:calc(100dvh - 20px);
+  }
+}
