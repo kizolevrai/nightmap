@@ -1,0 +1,43 @@
+/* Theme polish, independent from layout and navigation state. */
+:root {
+  --surface: rgba(var(--bg-rgb), .95);
+  --line-soft: rgba(var(--cyan-rgb), .32);
+  --shadow-soft: 0 4px 18px rgba(0,0,0,.2);
+}
+:where(#q,#q0,#sugg,#opts,#info,#gps,.maplibregl-ctrl-group) {
+  color: var(--cyan);
+}
+:is(#q,#q0,#sugg,#opts,#info,#gps) {
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+}
+:is(#q,#q0) { border-color: var(--line-soft); }
+:is(#q,#q0):focus { border-color: var(--cyan); outline: 2px solid rgba(var(--cyan-rgb), .3); outline-offset: 1px; }
+:is(#tools button,.star,#modes button,#alts button,#row button,.maplibregl-ctrl-group) {
+  border-radius: 8px;
+}
+:is(#info,#opts,#q,#q0,#sugg,#gps) { border-radius: 12px; }
+:is(#row button,button.go) { box-shadow: none; }
+#sugg li small,#opts small,#q::placeholder,#q0::placeholder { color: rgba(var(--cyan-rgb), .76); }
+#sugg li:hover { background: rgba(var(--cyan-rgb), .10); }
+button:focus-visible, select:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+[data-theme="night"] body::after { display:none; }
+[data-theme="night"] :is(#tools,#row,#modes,#alts) button:not(.on),
+[data-theme="night"] :is(#q,#q0) { text-shadow:none; }
+[data-theme="night"] :is(#q,#q0,#info,#opts,#sugg) { box-shadow:0 3px 16px rgba(0,0,0,.5); }
+[data-theme="sumie"] :is(#info,#opts,#q,#q0,#sugg),
+[data-theme="basic"] :is(#info,#opts,#q,#q0,#sugg) {
+  box-shadow: 0 5px 22px rgba(30,40,50,.14);
+}
+[data-theme="basic"] #tools button,
+[data-theme="basic"] .star,
+[data-theme="basic"] .maplibregl-ctrl-group {
+  border-color:#c4cbd2;
+  box-shadow:0 2px 6px rgba(27,48,70,.15);
+}
+[data-fx~="economy"] :is(.me,.pin){ box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+[data-fx~="economy"] :is(#q,#q0,#sugg,#opts,#info,#gps,#row button) { text-shadow:none; }
+[data-fx~="pixel"] :is(#q,#q0,#sugg,#opts,#info,#gps) { box-shadow:3px 3px 0 rgba(0,0,0,.35); }
+@media (prefers-reduced-motion: reduce) {
+  :is(#bar,#tools,#info,.maplibregl-ctrl-top-right) { transition: none !important; }
+}
